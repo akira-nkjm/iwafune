@@ -1,8 +1,10 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import type { OrbitViewStation } from "@/api/types";
 import { useT } from "@/i18n";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
 import { type footprintsAt, stationTone } from "./overlay-model";
+import type { PlotSize } from "./plane-window";
+import { useBoxSize } from "./use-box-size";
 import type { EclipseLine, LonLat } from "./view-model";
 
 /** 描く区間 1 つ分の地上軌跡 */
@@ -16,26 +18,49 @@ export interface TrackLayer {
   visibility: readonly { id: string; tone: Tone; segments: readonly LonLat[][] }[];
 }
 
-// 等距円筒図法: 経度 1° と緯度 1° を同じ長さ（2 単位）にする。図の周りに軸の目盛りの余白を取る
-const SCALE = 2;
-const PAD = { left: 44, right: 10, top: 10, bottom: 30 };
-const PLOT_W = 360 * SCALE;
-const PLOT_H = 180 * SCALE;
-const VIEW_W = PAD.left + PLOT_W + PAD.right;
-const VIEW_H = PAD.top + PLOT_H + PAD.bottom;
+// 等距円筒図法: 経度 1° と緯度 1° を同じ長さにする。図の周りに軸の目盛りの余白を取る（SVG の座標は画面の px と一致する）
+const PAD = { left: 44, right: 14, top: 10, bottom: 34 };
+/** 置き場所の大きさを測る前の大きさ（経度 1° が 2 px） */
+const INITIAL: PlotSize = {
+  width: PAD.left + 720 + PAD.right,
+  height: PAD.top + 360 + PAD.bottom,
+};
+const FONT = 11;
 /** 格子線の間隔 [deg] */
 const GRID_DEG = 30;
 const LONS = Array.from({ length: 360 / GRID_DEG + 1 }, (_, i) => -180 + i * GRID_DEG);
 const LATS = Array.from({ length: 180 / GRID_DEG + 1 }, (_, i) => -90 + i * GRID_DEG);
 
-const px = (lon: number) => PAD.left + (lon + 180) * SCALE;
-const py = (lat: number) => PAD.top + (90 - lat) * SCALE;
 const r1 = (v: number) => Math.round(v * 10) / 10;
-const polyline = (pts: readonly LonLat[]) =>
-  pts.map(([lo, la]) => `${r1(px(lo))},${r1(py(la))}`).join(" ");
+
+/** 経度・緯度 [deg] → 図の座標 [px] */
+interface Projection {
+  /** 1° の長さ [px] */
+  scale: number;
+  px: (lon: number) => number;
+  py: (lat: number) => number;
+  polyline: (pts: readonly LonLat[]) => string;
+}
+
+/** 置き場所に世界全体が収まる最も大きい縮尺。余った分は左右（上下）に等しく空ける */
+function projection({ width, height }: PlotSize): Projection {
+  const [w, h] = [width - PAD.left - PAD.right, height - PAD.top - PAD.bottom];
+  const scale = Math.max(Math.min(w / 360, h / 180), 0.1);
+  const left = PAD.left + Math.max(w - 360 * scale, 0) / 2;
+  const top = PAD.top + Math.max(h - 180 * scale, 0) / 2;
+  const px = (lon: number) => left + (lon + 180) * scale;
+  const py = (lat: number) => top + (90 - lat) * scale;
+  return {
+    scale,
+    px,
+    py,
+    polyline: (pts) => pts.map(([lo, la]) => `${r1(px(lo))},${r1(py(la))}`).join(" "),
+  };
+}
 
 /**
  * 地上軌跡の地図（SVG）: 等距円筒図法（経度 −180〜180、緯度 −90〜90）の格子線・海岸線と、描く区間の軌跡・蝕の区間・地上局・直下点。
+ * 置き場所に収まる最も大きい縮尺で描き、文字と記号の大きさは変えない。
  * 点は API の経度・緯度 [deg] をそのまま図の座標に写す。
  */
 export function GroundTrackMap({
@@ -54,55 +79,67 @@ export function GroundTrackMap({
   point: { lonLat: LonLat; tone: Tone } | null;
 }) {
   const m = useT().conditions.viewer;
+  const { ref, size } = useBoxSize<HTMLDivElement>(INITIAL);
+  const to = useMemo(() => projection(size), [size]);
+  const { px, py } = to;
   return (
-    <svg
-      role="img"
-      aria-label={m.map}
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-      className="h-auto w-full bg-panel-2"
-      data-testid="ground-track-map"
-    >
-      <Graticule lon={m.lon} lat={m.lat} tick={m.tick} />
-      <Coastline lines={coastline} />
-      <TrackLines layers={layers} />
-      {footprints.map((f) => (
-        <path
-          key={f.id}
-          data-testid="visibility-footprint"
-          d={f.outline}
-          transform={`translate(${px(0)} ${py(0)}) scale(${SCALE / f.mapUnitsPerDeg} ${-SCALE / f.mapUnitsPerDeg})`}
-          fill="none"
-          stroke={toneVar[f.tone]}
-          strokeWidth={1.5}
-          strokeDasharray="3 3"
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
-      {stations.map((s, i) => (
-        <Station key={s.id} station={s} tone={stationTone(i)} />
-      ))}
-      {point && (
-        <circle
-          data-testid="sub-satellite-point"
-          cx={r1(px(point.lonLat[0]))}
-          cy={r1(py(point.lonLat[1]))}
-          r={5}
-          fill={toneVar[point.tone]}
-          stroke={uiVar.ink}
-          strokeWidth={1.5}
-        />
-      )}
-    </svg>
+    <div ref={ref} className="relative h-full overflow-hidden bg-panel-2">
+      <svg
+        role="img"
+        aria-label={m.map}
+        width={size.width}
+        height={size.height}
+        className="absolute top-0 left-0"
+        data-testid="ground-track-map"
+      >
+        <Graticule to={to} lon={m.lon} lat={m.lat} tick={m.tick} />
+        <Coastline to={to} lines={coastline} />
+        <TrackLines to={to} layers={layers} />
+        {footprints.map((f) => (
+          <path
+            key={f.id}
+            data-testid="visibility-footprint"
+            d={f.outline}
+            transform={`translate(${px(0)} ${py(0)}) scale(${to.scale / f.mapUnitsPerDeg} ${-to.scale / f.mapUnitsPerDeg})`}
+            fill="none"
+            stroke={toneVar[f.tone]}
+            strokeWidth={1.5}
+            strokeDasharray="3 3"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        {stations.map((s, i) => (
+          <Station key={s.id} to={to} station={s} tone={stationTone(i)} />
+        ))}
+        {point && (
+          <circle
+            data-testid="sub-satellite-point"
+            cx={r1(px(point.lonLat[0]))}
+            cy={r1(py(point.lonLat[1]))}
+            r={5}
+            fill={toneVar[point.tone]}
+            stroke={uiVar.ink}
+            strokeWidth={1.5}
+          />
+        )}
+      </svg>
+    </div>
   );
 }
 
 /** 海岸線（時刻が進んでも描き直さないよう memo にする） */
-const Coastline = memo(function Coastline({ lines }: { lines: readonly (readonly LonLat[])[] }) {
+const Coastline = memo(function Coastline({
+  to,
+  lines,
+}: {
+  to: Projection;
+  lines: readonly (readonly LonLat[])[];
+}) {
   if (lines.length === 0) return null;
   return (
     <path
       data-testid="coastline"
-      d={lines.map((l) => `M${polyline(l)}`).join("")}
+      d={lines.map((l) => `M${to.polyline(l)}`).join("")}
       fill="none"
       stroke={uiVar.ink4}
       strokeWidth={1}
@@ -112,7 +149,13 @@ const Coastline = memo(function Coastline({ lines }: { lines: readonly (readonly
 });
 
 /** 描く区間の軌跡・蝕の帯・地上局の可視の区間（時刻が進んでも描き直さないよう memo にする） */
-const TrackLines = memo(function TrackLines({ layers }: { layers: readonly TrackLayer[] }) {
+const TrackLines = memo(function TrackLines({
+  to: { polyline },
+  layers,
+}: {
+  to: Projection;
+  layers: readonly TrackLayer[];
+}) {
   return layers.map((l) => (
     <g key={l.index} fill="none" strokeLinejoin="round" strokeLinecap="round">
       {l.eclipses.map((e, k) => (
@@ -155,17 +198,19 @@ const TrackLines = memo(function TrackLines({ layers }: { layers: readonly Track
 
 /** 格子線と、軸の目盛り・軸の名前 */
 function Graticule({
+  to: { px, py },
   lon,
   lat,
   tick,
 }: {
+  to: Projection;
   lon: string;
   lat: string;
   /** 目盛りの文字（辞書の `viewer.tick`） */
   tick: (deg: number) => string;
 }) {
   return (
-    <g fontSize={10} fill={uiVar.ink3}>
+    <g fontSize={FONT} fill={uiVar.ink3}>
       {LONS.map((v) => (
         <g key={`lon${v}`}>
           <line
@@ -176,7 +221,7 @@ function Graticule({
             stroke={uiVar.tick}
             strokeWidth={1}
           />
-          <text x={px(v)} y={py(-90) + 13} textAnchor="middle">
+          <text x={px(v)} y={py(-90) + 14} textAnchor="middle">
             {tick(v)}
           </text>
         </g>
@@ -196,10 +241,10 @@ function Graticule({
           </text>
         </g>
       ))}
-      <text x={px(0)} y={VIEW_H - 3} textAnchor="middle">
+      <text x={px(0)} y={py(-90) + 29} textAnchor="middle">
         {lon}
       </text>
-      <text transform={`translate(11 ${py(0)}) rotate(-90)`} textAnchor="middle">
+      <text transform={`translate(${px(-180) - 33} ${py(0)}) rotate(-90)`} textAnchor="middle">
         {lat}
       </text>
     </g>
@@ -207,7 +252,15 @@ function Graticule({
 }
 
 /** 地上局の記号（ひし形）と名前（右の端に近いときは左へ向けて書く） */
-function Station({ station, tone }: { station: OrbitViewStation; tone: Tone }) {
+function Station({
+  to: { px, py },
+  station,
+  tone,
+}: {
+  to: Projection;
+  station: OrbitViewStation;
+  tone: Tone;
+}) {
   const x = r1(px(station.longitude_deg));
   const y = r1(py(station.latitude_deg));
   const left = station.longitude_deg > 120;
@@ -221,7 +274,7 @@ function Station({ station, tone }: { station: OrbitViewStation; tone: Tone }) {
       <text
         x={left ? x - 7 : x + 7}
         y={y + 3.5}
-        fontSize={10}
+        fontSize={FONT}
         fill={uiVar.ink}
         textAnchor={left ? "end" : "start"}
       >

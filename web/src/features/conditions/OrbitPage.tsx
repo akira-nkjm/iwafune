@@ -16,6 +16,7 @@ import { OrbitViewer } from "./orbit-viewer/OrbitViewer";
 
 /**
  * 前提条件 / 軌道: 概要のタブ（軌道の設定と、軌道の話題の解析）と、ビューワーのタブ（ミッションの軌道の 3D・地上軌跡。`orbit-viewer/`）。
+ * ビューワーは残りの高さに収める（ページをスクロールさせない）ので、`PageBody` を使わない。
  * 地上局と地上局ごとの可視は地上局のページ（`GroundPage`）。
  */
 export function OrbitPage() {
@@ -33,34 +34,32 @@ export function OrbitPage() {
           { to: paths.orbit("viewer"), label: m.orbitTabs.viewer },
         ]}
       />
-      <PageBody>
-        {viewer ? (
+      {viewer ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-4">
           <OrbitViewer />
-        ) : (
-          <>
-            <QueryState
-              query={design}
-              className="flex flex-col gap-4"
-              skeleton={
-                <>
-                  <SkeletonPanel lines={6} />
-                  <SkeletonPanel lines={4} />
-                </>
-              }
-            >
-              {(d) => (
-                <ConditionsSettings settings={d.settings} stations={d.stations} part="orbit" />
-              )}
-            </QueryState>
-            <p className="text-ink-3 text-sm">
-              <Link to={paths.ground()} className="underline underline-offset-2 hover:text-ink">
-                {m.visibilityOnGround}
-              </Link>
-            </p>
-            <OrbitAnalyses />
-          </>
-        )}
-      </PageBody>
+        </div>
+      ) : (
+        <PageBody>
+          <QueryState
+            query={design}
+            className="flex flex-col gap-4"
+            skeleton={
+              <>
+                <SkeletonPanel lines={6} />
+                <SkeletonPanel lines={4} />
+              </>
+            }
+          >
+            {(d) => <ConditionsSettings settings={d.settings} stations={d.stations} part="orbit" />}
+          </QueryState>
+          <p className="text-ink-3 text-sm">
+            <Link to={paths.ground()} className="underline underline-offset-2 hover:text-ink">
+              {m.visibilityOnGround}
+            </Link>
+          </p>
+          <OrbitAnalyses />
+        </PageBody>
+      )}
     </>
   );
 }
