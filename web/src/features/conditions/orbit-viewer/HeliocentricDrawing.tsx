@@ -22,7 +22,7 @@ import {
   spacecraftAt,
 } from "./heliocentric-model";
 import { LazySpaceView } from "./LazySpaceView";
-import { type PlaneDim, planeWindow, toPlane } from "./rotating-model";
+import { type PlaneDim, planeBounds, toPlane } from "./rotating-model";
 import { orbitLayers, phaseTone, scale3, type Vec3 } from "./view-model";
 
 /** 3D の場面の大きさ（軌道の広がりを、場面の座標でこの値にそろえる） */
@@ -84,14 +84,14 @@ export function HeliocentricDrawing({
     current,
   };
   return dim === "plane" ? (
-    <div className="overflow-hidden rounded-control border border-line">
+    <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
       <PlaneDrawing {...props} />
     </div>
   ) : (
     <section
       aria-label={m.helio.space}
       data-testid="orbit-3d"
-      className="relative h-[min(60vh,560px)] min-h-[320px] overflow-hidden rounded-control border border-line"
+      className="relative min-h-0 flex-1 overflow-hidden rounded-control border border-line"
     >
       <SpaceDrawing {...props} />
     </section>
@@ -133,9 +133,9 @@ function PlaneDrawing({
   const m = useT().conditions.viewer.helio;
   const layers = useMemo(() => orbitLayers(paths, view.eclipses, toPlane), [paths, view.eclipses]);
   const rings = useMemo(() => orbits.map(toPlane), [orbits]);
-  const window = useMemo(
+  const bounds = useMemo(
     () =>
-      planeWindow(
+      planeBounds(
         [
           ...layers.flatMap((l) => l.points),
           ...rings.flat(),
@@ -177,7 +177,7 @@ function PlaneDrawing({
           blocked: sight.blocked,
         }
       }
-      window={window}
+      bounds={bounds}
     />
   );
 }

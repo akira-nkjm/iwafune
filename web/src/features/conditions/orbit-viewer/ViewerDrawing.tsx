@@ -90,7 +90,7 @@ export function HelioControls({ dim, onDim }: { dim: PlaneDim; onDim: (d: PlaneD
   );
 }
 
-/** 描画の領域: 3D・地上軌跡・回転座標系。描くフェーズが無ければ案内 */
+/** 描画の領域: 3D・地上軌跡・回転座標系・日心。縦の flex の中で残りの高さを使う。描くフェーズが無ければ案内 */
 export function Drawing({
   view,
   frame,
@@ -186,7 +186,7 @@ function Track({
   const phase = current === null ? undefined : view.phases[current];
   const stations = showStations && phase?.earth_overlay ? view.stations : [];
   return (
-    <div className="overflow-hidden rounded-control border border-line">
+    <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
       <GroundTrackMap
         coastline={frame.central === "earth" ? view.coastline : []}
         layers={layers}
@@ -227,7 +227,7 @@ function Space({
     <section
       aria-label={m.scene}
       data-testid="orbit-3d"
-      className="relative h-[min(60vh,560px)] min-h-[320px] overflow-hidden rounded-control border border-line"
+      className="relative min-h-0 flex-1 overflow-hidden rounded-control border border-line"
     >
       <LazySpaceView
         layers={layers}
