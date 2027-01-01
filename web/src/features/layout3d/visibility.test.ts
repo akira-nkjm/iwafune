@@ -57,5 +57,6 @@ describe("太陽の矢印の補助", () => {
     expect(visibleHelpers(true)).toContain("sun");
     expect(visibleHelpers(false)).not.toContain("sun");
     expect(visibleHelpers(false)).toEqual(["fov", "plume", "origin", "grid", "gizmo", "wireframe"]);
+    expect(visibleHelpers(false, true)).toContain("shapes");
   });
 });

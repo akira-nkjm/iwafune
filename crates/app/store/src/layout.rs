@@ -41,8 +41,8 @@ pub const ANALYSIS_DIR: &str = "analysis";
 pub const COMMON_ANALYSIS_FILE: &str = "analysis/common.toml";
 /// 内部の作業ディレクトリ（ロック・キャッシュ）。
 pub const WORK_DIR: &str = ".fune";
-/// 中のファイルをすべて fune が管理するディレクトリ（ルートの直下）。Op を通さない書き出しは、中のどこにも書かない。
-pub const MANAGED_DIRS: &[&str] = &[WORK_DIR];
+/// 中のファイルがすべて設計の一部か fune の管理するもののディレクトリ（ルートの直下）。設計を変えない書き出しは、中のどこにも書かない。
+pub const MANAGED_DIRS: &[&str] = &[WORK_DIR, SHAPES_DIR];
 /// 編集の履歴（取り消し・やり直しのための、変えたファイルの前後の中身。1 行 1 レコードの JSON Lines で、
 /// 作業ディレクトリの下にあり git の管理外）。
 pub const HISTORY_FILE: &str = ".fune/history.jsonl";
@@ -76,7 +76,10 @@ pub const PROJECT_DIRS: &[&str] = &[
     CONDITIONS_DIR,
     ANALYSIS_DIR,
     VIEW_DIR,
+    SHAPES_DIR,
 ];
+/// 部品の形状ファイル（`shapes/<名前>.glb`。属性 `shape_file` が指す。表示だけに使い、追跡ファイルの集合には入れない）。
+pub const SHAPES_DIR: &str = "shapes";
 /// 図の配置（見た目だけ。`view/<名前>.toml`）。
 pub const VIEW_DIR: &str = "view";
 /// `conditions/` の直下のファイル。
@@ -208,7 +211,7 @@ pub fn local_catalogs(design: &Design) -> Vec<(String, String)> {
         .collect()
 }
 
-/// ルートからの相対パス `rel`（`/` 区切り）が、設計として読むファイルか、fune が管理するファイル（固定・作業ディレクトリ）の置き場所か。
+/// ルートからの相対パス `rel`（`/` 区切り）が、設計として読むファイル（部品の形状ファイルを含む）か、fune が管理するファイル（固定・作業ディレクトリ）の置き場所か。
 /// まだ無いファイルも含む。Op を通さない書き出しは、ここへは書かない。
 pub fn is_design_file(design: &Design, rel: &str) -> bool {
     rel == LOCK_FILE

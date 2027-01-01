@@ -10,7 +10,7 @@ fune geometry export --configuration STOWED --out exports/stowed.json
 
 `GET /api/v1/geometry/export?configuration=STOWED` も同じ文書を返します。
 
-元になるのは設計データです。個別のツールの入力への変換は、iwafune の外で行います。STEP などの形状ファイルは別の話題です（#344）。
+元になるのは設計データです。個別のツールの入力への変換は、iwafune の外で行います。3D 表示に使う部品の[形状ファイル](model.md)は、この文書に入りません。
 
 **形式は仮の版です。** `version` は 0 で、実際のツールで試しているあいだは、欄を予告なく変えることがあります。版 1 からは、欄を消すか意味を変えるときに版を上げます。欄を足すだけなら上げません。読む側は `format` と `version` を確かめ、知らない欄は無視してください。
 
