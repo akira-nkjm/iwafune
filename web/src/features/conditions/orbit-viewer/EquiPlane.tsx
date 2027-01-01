@@ -6,8 +6,9 @@ import { ViewButton, ViewToolbar } from "@/kit/view/ViewToolbar";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
 import { NOTCH_ZOOM_STEP } from "@/lib/wheel-input";
 import { useFormatted } from "@/quantity/use-formatted";
-import { inWindow } from "./plane-window";
-import { edgeArrow, niceTicks, type Pt, type Window } from "./rotating-model";
+import { inWindow, type PlotSize } from "./plane-window";
+import { type Bounds, edgeArrow, niceTicks, type Pt, type Window } from "./rotating-model";
+import { useBoxSize } from "./use-box-size";
 import { usePlaneWindow } from "./use-plane-window";
 import type { EclipseLine } from "./view-model";
 
@@ -55,8 +56,8 @@ export interface EquiPlaneProps {
   /** 時刻の衛星（その区間の色） */
   satellite: { point: Pt; tone: Tone } | null;
   sight?: PlaneSight | null;
-  /** 軌跡に合わせた窓（利用者が動かすまでの窓と、「ホームポジション」で戻る窓） */
-  window: Window;
+  /** 収める範囲（利用者が動かすまでの窓と、「ホームポジション」で戻る窓は、これに合わせる） */
+  bounds: Bounds;
   /** 図の読み上げ名と軸の名前 */
   label: string;
   axes: { x: string; y: string };
@@ -64,29 +65,31 @@ export interface EquiPlaneProps {
   testPrefix: string;
 }
 
-// 正方形の図（x と y を同じ縮尺で描く）。軸の目盛りの余白を左と下に取る
-const PLOT = 520;
-const PAD = { left: 76, right: 12, top: 12, bottom: 34 };
-const VIEW_W = PAD.left + PLOT + PAD.right;
-const VIEW_H = PAD.top + PLOT + PAD.bottom;
+// 置き場所いっぱいに描く。SVG の座標は画面の px と一致する。軸の目盛りの余白を左と下に取る
+const PAD = { left: 76, right: 12, top: 12, bottom: 36 };
+/** 置き場所の大きさを測る前の大きさ */
+const INITIAL: PlotSize = { width: 760, height: 460 };
+/** 描く区画の大きさの下限 [px]（置き場所がこれより小さければはみ出す分は切れる） */
+const MIN_PLOT = 40;
+/** 目盛りの間隔のめやす [px]（文字が隣と重ならない間隔） */
+const TICK_PX = { x: 130, y: 80 };
+const FONT = 11;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
-const BOX = { left: PAD.left, top: PAD.top, size: PLOT, viewWidth: VIEW_W };
-
 /** 窓 `w` のときの、長さ 1 m の図の長さと、位置 [m] → 図の座標 */
-function plotScale(w: Window) {
-  const k = PLOT / (2 * w.half);
+function plotScale(w: Window, width: number) {
+  const k = width / (2 * w.hx);
   return {
     k,
-    px: (x: number) => PAD.left + (x - w.cx + w.half) * k,
-    py: (y: number) => PAD.top + (w.cy + w.half - y) * k,
+    px: (x: number) => PAD.left + (x - w.cx + w.hx) * k,
+    py: (y: number) => PAD.top + (w.cy + w.hy - y) * k,
   };
 }
 
 /**
  * x–y 平面の図（SVG。回転座標系の図と日心の図が共有する）: 原点の天体・組のもう一方の天体の向き（図の外なら縁へ向けた矢印）・
  * そのほかの天体・輪（天体の軌跡）・描く区間の軌跡（蝕の区間は軌跡の下の帯）・印・時刻の衛星。
- * x と y は同じ縮尺。窓はドラッグ・ホイール・右上のボタンで動かせる（`usePlaneWindow`）。名前は窓の中のものだけ出す。
+ * x と y は同じ縮尺で、置き場所の幅と高さをすべて使う。窓はドラッグ・ホイール・右上のボタンで動かせる（`usePlaneWindow`）。名前は窓の中のものだけ出す。
  * 軸の目盛りの距離は `useFormatted`（API の整形）。点は API の位置 [m] をそのまま図の座標に写す。
  */
 export function EquiPlane({
@@ -98,60 +101,65 @@ export function EquiPlane({
   bodies = [],
   satellite,
   sight = null,
-  window: fit,
+  bounds,
   label,
   axes,
   testPrefix,
 }: EquiPlaneProps) {
   const clip = useId().replace(/:/g, "");
-  const { svg, window: w, moved, zoomBy, home, handlers } = usePlaneWindow(fit, BOX);
-  const { k, px, py } = plotScale(w);
-  const xTicks = niceTicks(w.cx - w.half, w.cx + w.half);
-  const yTicks = niceTicks(w.cy - w.half, w.cy + w.half);
+  const { ref, size } = useBoxSize<HTMLDivElement>(INITIAL);
+  const W = Math.max(size.width - PAD.left - PAD.right, MIN_PLOT);
+  const H = Math.max(size.height - PAD.top - PAD.bottom, MIN_PLOT);
+  const box = { left: PAD.left, top: PAD.top, width: W, height: H };
+  const { svg, window: w, moved, zoomBy, home, handlers } = usePlaneWindow(bounds, box);
+  const { k, px, py } = plotScale(w, W);
+  const xTicks = niceTicks(w.cx - w.hx, w.cx + w.hx, Math.max(W / TICK_PX.x, 2));
+  const yTicks = niceTicks(w.cy - w.hy, w.cy + w.hy, Math.max(H / TICK_PX.y, 2));
   const [ox, oy] = [px(0), py(0)];
   const arrow = partner?.point ? edgeArrow([0, 0], partner.point, w) : null;
   const seen = (p: Pt | null | undefined): p is Pt => !!p && inWindow(w, p);
   return (
-    <div className="relative">
+    <div ref={ref} className="relative h-full overflow-hidden bg-panel-2">
       <PlaneToolbar moved={moved} onZoom={zoomBy} onHome={home} />
       <svg
         ref={svg}
         {...handlers}
         role="img"
         aria-label={label}
-        viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-        className="h-auto w-full cursor-grab touch-none select-none bg-panel-2 active:cursor-grabbing"
+        width={PAD.left + W + PAD.right}
+        height={PAD.top + H + PAD.bottom}
+        className="absolute top-0 left-0 cursor-grab touch-none select-none active:cursor-grabbing"
         data-testid={`${testPrefix}-plane`}
       >
         <defs>
           <clipPath id={clip}>
-            <rect x={PAD.left} y={PAD.top} width={PLOT} height={PLOT} />
+            <rect x={PAD.left} y={PAD.top} width={W} height={H} />
           </clipPath>
         </defs>
-        <g fontSize={10} fill={uiVar.ink3}>
+        <g fontSize={FONT} fill={uiVar.ink3}>
           {xTicks.map((v) => (
             <g key={`x${v}`}>
-              <line x1={px(v)} x2={px(v)} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.tick} />
-              <TickText x={px(v)} y={PAD.top + PLOT + 13} anchor="middle" si={v} />
+              <line x1={px(v)} x2={px(v)} y1={PAD.top} y2={PAD.top + H} stroke={uiVar.tick} />
+              <TickText x={px(v)} y={PAD.top + H + 14} anchor="middle" si={v} />
             </g>
           ))}
           {yTicks.map((v) => (
             <g key={`y${v}`}>
-              <line x1={PAD.left} x2={PAD.left + PLOT} y1={py(v)} y2={py(v)} stroke={uiVar.tick} />
+              <line x1={PAD.left} x2={PAD.left + W} y1={py(v)} y2={py(v)} stroke={uiVar.tick} />
               <TickText x={PAD.left - 5} y={py(v) + 3.5} anchor="end" si={v} />
             </g>
           ))}
-          <text x={PAD.left + PLOT / 2} y={VIEW_H - 3} textAnchor="middle">
+          <text x={PAD.left + W / 2} y={PAD.top + H + PAD.bottom - 5} textAnchor="middle">
             {axes.x}
           </text>
-          <text transform={`translate(11 ${PAD.top + PLOT / 2}) rotate(-90)`} textAnchor="middle">
+          <text transform={`translate(11 ${PAD.top + H / 2}) rotate(-90)`} textAnchor="middle">
             {axes.y}
           </text>
         </g>
         <g clipPath={`url(#${clip})`} fill="none" strokeLinejoin="round" strokeLinecap="round">
-          <line x1={PAD.left} x2={PAD.left + PLOT} y1={oy} y2={oy} stroke={uiVar.ink4} />
-          <line x1={ox} x2={ox} y1={PAD.top} y2={PAD.top + PLOT} stroke={uiVar.ink4} />
-          <PlaneLines layers={layers} rings={rings} window={w} testPrefix={testPrefix} />
+          <line x1={PAD.left} x2={PAD.left + W} y1={oy} y2={oy} stroke={uiVar.ink4} />
+          <line x1={ox} x2={ox} y1={PAD.top} y2={PAD.top + H} stroke={uiVar.ink4} />
+          <PlaneLines layers={layers} rings={rings} window={w} width={W} testPrefix={testPrefix} />
           {sight && (
             <SightLine from={sight.from} to={sight.to} blocked={sight.blocked} px={px} py={py} />
           )}
@@ -203,7 +211,7 @@ export function EquiPlane({
             />
           )}
         </g>
-        <g fontSize={10} fill={uiVar.ink}>
+        <g fontSize={FONT} fill={uiVar.ink}>
           {seen([0, 0]) && (
             <text x={ox + 6} y={oy - 6}>
               {origin.name}
@@ -221,6 +229,7 @@ export function EquiPlane({
             <PartnerLabel
               testPrefix={testPrefix}
               name={partner.name}
+              right={PAD.left + W * 0.7}
               at={
                 arrow
                   ? [px(arrow[0]), py(arrow[1])]
@@ -251,9 +260,14 @@ const PlaneLines = memo(function PlaneLines({
   layers,
   rings,
   window,
+  width,
   testPrefix,
-}: Pick<EquiPlaneProps, "layers" | "rings" | "window" | "testPrefix">) {
-  const { px, py } = plotScale(window);
+}: Pick<EquiPlaneProps, "layers" | "rings" | "testPrefix"> & {
+  window: Window;
+  /** 描く区画の幅 [px] */
+  width: number;
+}) {
+  const { px, py } = plotScale(window, width);
   const line = (pts: readonly Pt[]) => pts.map(([x, y]) => `${r1(px(x))},${r1(py(y))}`).join(" ");
   return (
     <>
@@ -304,7 +318,7 @@ function PlaneToolbar({
 }) {
   const L = useT().systems.layout3d;
   return (
-    <ViewToolbar className="absolute top-3 right-3 bg-panel/90">
+    <ViewToolbar className="absolute top-3 right-3 z-10 bg-panel/90">
       <ViewButton label={L.zoomOut} onClick={() => onZoom(1 / NOTCH_ZOOM_STEP)}>
         <ZoomOut size={14} aria-hidden />
       </ViewButton>
@@ -366,14 +380,17 @@ function TickText({
 function PartnerLabel({
   name,
   at,
+  right,
   testPrefix,
 }: {
   name: string;
+  /** これより右なら、名前を左へ向けて書く [px] */
+  right: number;
   at: [number, number] | null;
   testPrefix: string;
 }) {
   if (!at) return null;
-  const left = at[0] > PAD.left + PLOT * 0.7;
+  const left = at[0] > right;
   const down = at[1] < PAD.top + 14;
   return (
     <text
