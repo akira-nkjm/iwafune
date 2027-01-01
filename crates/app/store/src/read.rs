@@ -15,7 +15,7 @@ mod files;
 mod profile;
 mod shared;
 mod spans;
-mod table;
+pub(crate) mod table;
 mod tree;
 
 pub use decode::decode;
