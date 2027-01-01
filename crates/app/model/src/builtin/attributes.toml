@@ -38,6 +38,33 @@ type        = "enum"
 symbols     = ["x", "y", "z"]
 section     = "structure"
 
+[shape_file]
+label       = "形状ファイル"
+label_en    = "Shape file"
+description = "The name of a GLB file (binary glTF) in the design's `shapes/` directory, for example `stt.glb`. The 3D view draws it instead of the envelope. It is only a picture: every analysis uses `size` and `shape`"
+type        = "text"
+section     = "structure"
+
+[shape_file_rotation]
+label        = "形状ファイルの回転"
+label_en     = "Shape file rotation"
+description  = "Rotates the shape file into the part's axes: about the part's x axis first, then y, then z (default: no rotation)"
+type         = "vec3"
+dimension    = "Angle"
+units        = ["deg", "rad"]
+display_unit = "deg"
+section      = "structure"
+
+[shape_file_offset]
+label        = "形状ファイルのずれ"
+label_en     = "Shape file offset"
+description  = "Moves the center of the shape file's bounding box away from the center of the envelope, along the part's axes (default: the centers coincide)"
+type         = "vec3"
+dimension    = "Length"
+units        = ["mm", "m", "cm"]
+display_unit = "mm"
+section      = "structure"
+
 [power]
 label        = "消費電力"
 label_en     = "Power consumption"
