@@ -332,6 +332,7 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | 既存の `[mount.load]` を置き換えます。`--rm` で削除します。`fune part show` で確認できます。打ち上げ接点の許容値は `fune catalog set` で書きます |
 | `fune part point <PART> <POINT> --position "…"` | 部品の搭載点を追加します（`--rm` で削除） |
 | `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。電源解析では入射と影が関節に従い、質量特性は `fixed` の角度を使い、追尾の関節では可動範囲にわたる値も報告し、姿勢の解析はその範囲の最悪値を使います（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
+| `fune part joint <PART> --mode <ID> --law fixed --angle "0 deg"` | 部品の関節の則を、1 つのモードの間だけ置き換えます。`--configuration <ID>` なら 1 つの形態の間だけです（形態の則がモードの則に勝ちます）。`--rm` は、そこに書いた則だけを外します。そのあと有効なのは、形態の則、なければモードの則、なければ部品自身の則です。軸と範囲は部品のもののままです |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | カタログの項目を追加します。ID には由来のカタログ名が付きます: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity`。`<ITEM>` はカタログ名を省けます（最初のローカルカタログとみなします）。品を含む `<PATH>`（`local/rw_10mNms.mass`）は、`<ITEM>` にカタログ名があってもなくても、同じ品なら受け付けます |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |

@@ -8,7 +8,7 @@ use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::pose;
 use fune_model::Target;
-use sat_analysis::power::solar::{SolarJoint, SolarJointMotion, SolarPanel};
+use sat_analysis::power::solar::{JointLaws, SolarArray, SolarJoint, SolarJointMotion, SolarPanel};
 use sat_analysis::structure::external_geometry::ShadowingInput;
 use std::collections::BTreeMap;
 
@@ -45,6 +45,17 @@ pub(super) fn solar_joints(
         .into_iter()
         .filter_map(|(id, (panels, boxes))| solar_joint(ctx, id, panels, boxes, m))
         .collect()
+}
+
+/// モード `mode` で `array` の則と違う関節の則。
+pub(super) fn laws_in(
+    ctx: &Context<'_>,
+    mode: &str,
+    array: &SolarArray,
+    m: &mut MissingInputs,
+) -> JointLaws {
+    let written = array.joints.iter().map(|j| (&j.id, &j.law));
+    pose::joint_laws_in(ctx, Some(mode), written, m)
 }
 
 /// 面や箱に関節が複数あれば不足入力とする。
