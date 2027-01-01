@@ -787,7 +787,7 @@ SADA = { state = "hold", duty = { driving = 0.1 } }
 
 ### 式
 
-各サンプルの関節の角度 $\theta_k$ は、発電と同じ則と角速度の上限（式 6a と 6b）で求めます。期間 $T$ に回った角度は大きさの和です。往復は両方を数え、`range` の反対の端への戻りも数えます。
+各サンプルの関節の角度 $\theta_k$ は、発電と同じ則と角速度の上限（式 6a と 6c）で求めます。期間 $T$ に回った角度は大きさの和です。往復は両方を数え、`range` の反対の端への戻りも数えます。
 
 ```math
 \Theta=\sum_k\left|\theta_k-\theta_{k-1}\right|,\qquad n=\frac{\Theta}{2\pi T}
