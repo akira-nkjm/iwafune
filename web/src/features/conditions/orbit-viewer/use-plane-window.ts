@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createWheelClassifier, wheelPixels, zoomFactor } from "@/lib/wheel-input";
 import {
   boundsKey,
@@ -34,7 +34,15 @@ export function usePlaneWindow(bounds: Bounds, box: PlotBox) {
     setMoved(null);
   }
   const shown = moved ?? fitView(bounds);
-  const w = windowOf(shown, bounds, box);
+  // 時刻だけが進んだときは同じ窓を返す（`shown` と `box` は描くたびに作り直されるので、参照でなく値で比べる。
+  // 窓が変わると、`EquiPlane` は軌跡の全部の点を写し直す）
+  const { cx, cy, zoom } = shown;
+  const { hx, hy } = bounds;
+  const { width, height } = box;
+  const w = useMemo(
+    () => windowOf({ cx, cy, zoom }, { hx, hy }, { width, height }),
+    [cx, cy, zoom, hx, hy, width, height],
+  );
   const grab = useRef<{ id: number; x: number; y: number } | null>(null);
 
   /** 続けて届いた操作が前の操作の上に重なるよう、いつも最新の見方から次を作る */
