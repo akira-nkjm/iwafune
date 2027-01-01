@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { boxGlb } from "../src/test/glb";
 import { boxStep } from "../src/test/step";
+import { still } from "./canvas";
 import { test } from "./fixtures";
 
 test("a part's shape file is drawn, and a file that cannot be drawn is named", async ({
@@ -10,7 +11,7 @@ test("a part's shape file is drawn, and a file that cannot be drawn is named", a
   project,
   page,
 }) => {
-  await mkdir(join(project.dir, "shapes"));
+  await mkdir(join(project.dir, "shapes"), { recursive: true });
   // STT の外形と違う大きさにして、食い違いの知らせが出ることで、読めて寸法を測れたことを確かめる
   await writeFile(join(project.dir, "shapes", "stt.glb"), boxGlb([0.3, 0.2, 0.1]));
   project.cli("set", "STT.shape_file", "stt.glb");
@@ -60,4 +61,55 @@ test("a STEP file chosen in the layout is converted, saved and drawn", async ({ 
   await gui.main.getByRole("button", { name: "Replace", exact: true }).click();
   await expect(notices).toContainText("OBC: my_box.glb is 400 mm × 200 mm × 100 mm");
   await gui.settled();
+});
+
+test("a shape file that fits the size replaces the box, and the view takes it in", async ({
+  gui,
+  project,
+  page,
+}) => {
+  await mkdir(join(project.dir, "shapes"), { recursive: true });
+  // 外接箱は STT の size と同じで、見た目は箱と違う形（向かい合う角の小さな箱 2 つ）
+  const corners = boxGlb([0.01, 0.01, 0.01], (json) => {
+    json.scenes = [{ nodes: [0, 1] }];
+    json.nodes = [
+      { mesh: 0, translation: [0.025, 0.04, 0.025] },
+      { mesh: 0, translation: [-0.025, -0.04, -0.025] },
+    ];
+  });
+  await writeFile(join(project.dir, "shapes", "corners.glb"), corners);
+  project.cli("set", "STT.shape_file", "corners.glb");
+  // 初めの視点（箱だけが入る）からは外れる所に置く
+  project.cli("set", "STT.shape_file_offset", "1 0 0 m");
+  await gui.settled();
+  await page.reload();
+  // 形状は、箱だけの初めの視点が決まってから届くようにする
+  let deliver = () => {};
+  const held = new Promise<void>((resolve) => {
+    deliver = resolve;
+  });
+  await page.route("**/api/v1/shapes/corners.glb", async (route) => {
+    await held;
+    await route.continue();
+  });
+  // `gui.open` は通信が終わるまで待つので、ここでは使わない
+  await gui.sidebar.getByTestId("nav-layout").click();
+  const canvas = gui.main.locator("canvas");
+  await expect(canvas).toBeVisible();
+  const boxes = await still(page);
+  deliver();
+  await expect.poll(async () => (await canvas.screenshot()).equals(boxes)).toBe(false);
+  const shaped = await still(page);
+  // 設計はテストの間で共有するので、ほかの部品の知らせは出ていてよい
+  const notices = gui.main.getByRole("list", { name: "Shape file notices" });
+  await expect(notices.getByText("corners.glb")).toHaveCount(0);
+
+  // ホームは全体を収める。押しても絵が変わらなければ、形状が届いたときに全体へ合わせ直している
+  await gui.main.getByRole("button", { name: "Home view (reset the camera)" }).click();
+  await page.mouse.move(0, 0);
+  expect((await still(page)).equals(shaped)).toBe(true);
+
+  await gui.main.getByRole("button", { name: "Shape files" }).click();
+  await page.mouse.move(0, 0);
+  expect((await still(page)).equals(shaped)).toBe(false);
 });

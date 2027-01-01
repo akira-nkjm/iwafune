@@ -4,8 +4,7 @@ use crate::dto::SavedShapeFile;
 use crate::error::{Result, ServiceError};
 use crate::workspace::{Workspace, store_error};
 use fune_store::layout::SHAPES_DIR;
-use std::fs;
-use std::io::ErrorKind;
+use fune_store::shapes::{self, ShapeReadError};
 
 /// 読むファイルの大きさの上限 [byte]（取り違えた巨大なファイルで、サーバーとブラウザのメモリを使い切らないため）。
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -13,30 +12,7 @@ pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// 形状ファイルの中身。名前は `shapes/` の直下の `.glb` に限る（`..`・区切り・シンボリックリンクで設計の外を読ませない）。
 pub fn read(ws: &Workspace, file: &str) -> Result<Vec<u8>> {
     check_name(file)?;
-    let path = ws.root().join(SHAPES_DIR).join(file);
-    let meta = match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_file() => meta,
-        Ok(_) => {
-            return Err(ServiceError::InvalidInput(format!(
-                "{SHAPES_DIR}/{file} is not a regular file"
-            )));
-        }
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            return Err(ServiceError::NotFound {
-                what: "shape file",
-                id: format!("{SHAPES_DIR}/{file}"),
-            });
-        }
-        Err(e) => return Err(unreadable(file, &e)),
-    };
-    if meta.len() > MAX_BYTES {
-        return Err(ServiceError::InvalidInput(format!(
-            "{SHAPES_DIR}/{file} is {} MiB; the limit is {} MiB. Export it with a coarser mesh",
-            meta.len().div_ceil(1024 * 1024),
-            MAX_BYTES / (1024 * 1024)
-        )));
-    }
-    let bytes = fs::read(&path).map_err(|e| unreadable(file, &e))?;
+    let bytes = shapes::read(ws.root(), file, MAX_BYTES).map_err(|e| read_error(file, e))?;
     check_glb(&format!("{SHAPES_DIR}/{file}"), &bytes)?;
     Ok(bytes)
 }
@@ -54,25 +30,20 @@ pub fn save(ws: &Workspace, file: &str, bytes: &[u8], replace: bool) -> Result<S
     check_glb("The file", bytes)?;
     let _lock = fune_store::lock::ProjectLock::acquire(ws.root(), fune_ops::apply::LOCK_WAIT)
         .map_err(store_error)?;
-    let path = ws.root().join(SHAPES_DIR).join(file);
-    let exists = match fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_file() => true,
-        Ok(_) => {
-            return Err(ServiceError::InvalidInput(format!(
-                "{SHAPES_DIR}/{file} is not a regular file"
-            )));
-        }
-        Err(e) if e.kind() == ErrorKind::NotFound => false,
-        Err(e) => return Err(unreadable(file, &e)),
+    let (exists, same) = match shapes::read(ws.root(), file, MAX_BYTES) {
+        Ok(old) => (true, old == bytes),
+        // 読めない大きさのファイルも、置き換えれば直せる
+        Err(ShapeReadError::TooLarge) => (true, false),
+        Err(ShapeReadError::NotFound) => (false, false),
+        Err(e) => return Err(read_error(file, e)),
     };
-    let same = exists && fs::read(&path).map_err(|e| unreadable(file, &e))? == bytes;
     if exists && !same && !replace {
         return Err(ServiceError::AlreadyExists {
             what: format!("{SHAPES_DIR}/{file}"),
         });
     }
     if !same {
-        fune_store::shapes::write(ws.root(), file, bytes).map_err(store_error)?;
+        shapes::write(ws.root(), file, bytes).map_err(store_error)?;
     }
     Ok(SavedShapeFile {
         file: file.to_owned(),
@@ -98,8 +69,25 @@ fn check_glb(what: &str, bytes: &[u8]) -> Result<()> {
     )))
 }
 
-fn unreadable(file: &str, e: &std::io::Error) -> ServiceError {
-    ServiceError::Store(format!("Cannot read {SHAPES_DIR}/{file}: {e}"))
+fn read_error(file: &str, e: ShapeReadError) -> ServiceError {
+    let name = format!("{SHAPES_DIR}/{file}");
+    match e {
+        ShapeReadError::NotFound => ServiceError::NotFound {
+            what: "shape file",
+            id: name,
+        },
+        ShapeReadError::LinkedDirectory => ServiceError::InvalidInput(format!(
+            "{SHAPES_DIR} is not a regular directory (links are not followed)"
+        )),
+        ShapeReadError::NotRegular => {
+            ServiceError::InvalidInput(format!("{name} is not a regular file"))
+        }
+        ShapeReadError::TooLarge => ServiceError::InvalidInput(format!(
+            "{name} is larger than {} MiB. Export it with a coarser mesh",
+            MAX_BYTES / (1024 * 1024)
+        )),
+        ShapeReadError::Io(e) => ServiceError::Store(format!("Cannot read {name}: {e}")),
+    }
 }
 
 /// `shapes/` の直下のファイル名として使えるか。
@@ -113,15 +101,25 @@ fn is_shape_name(file: &str) -> bool {
     })
 }
 
-/// GLB の 12 バイトの見出し（`glTF`・版 2・全体の長さ）が実際の長さと合うか。
+/// GLB の見出し（`glTF`・版 2・全体の長さ）が実際の長さと合い、必須の JSON のチャンクが最初にあって全体に収まるか。
 fn is_glb(bytes: &[u8]) -> bool {
+    /// チャンクの種類 `JSON`。
+    const JSON: u32 = 0x4E4F_534A;
+    /// 全体の見出し（12 バイト）と、最初のチャンクの見出し（8 バイト）。
+    const HEADERS: u64 = 20;
     let word = |at: usize| {
         bytes
             .get(at..at + 4)
             .and_then(|b| b.try_into().ok())
             .map(u32::from_le_bytes)
     };
+    let (Some(total), Some(json)) = (word(8).map(u64::from), word(12).map(u64::from)) else {
+        return false;
+    };
     bytes.starts_with(b"glTF")
         && word(4) == Some(2)
-        && word(8).map(u64::from) == u64::try_from(bytes.len()).ok()
+        && u64::try_from(bytes.len()) == Ok(total)
+        && word(16) == Some(JSON)
+        && json > 0
+        && HEADERS + json <= total
 }

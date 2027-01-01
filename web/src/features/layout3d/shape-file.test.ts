@@ -1,8 +1,10 @@
-import { type BufferGeometry, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { BoxGeometry, type BufferGeometry, Group, InstancedMesh, Matrix4, Vector3 } from "three";
+import { type GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { describe, expect, it, vi } from "vitest";
 import type { DesignView, PartRow } from "@/api/types";
 import { bodyAt, fixture } from "@/test/fixture";
 import { boxGlb } from "@/test/glb";
+import { MAX_TRIANGLES } from "./limits";
 import {
   extentOf,
   type PartShapeFile,
@@ -11,6 +13,7 @@ import {
   shapeFilesOf,
   sizeMismatch,
 } from "./shape-file";
+import { resolveShapes } from "./use-shape-files";
 
 const round = (v: readonly number[]) => v.map((x) => Math.round(x * 1e6) / 1e6 + 0);
 const center = (g: BufferGeometry) => {
@@ -41,6 +44,29 @@ const volume = (g: BufferGeometry) => {
 };
 
 describe("形状ファイルの読み込み", () => {
+  it("配置の数が上限を超えるファイルは、行列を作る前に断る", async () => {
+    const load = vi.spyOn(GLTFLoader.prototype, "parseAsync");
+    const many = new InstancedMesh(new BoxGeometry(1, 1, 1), undefined, 0);
+    many.count = MAX_TRIANGLES;
+    const matrix = vi.spyOn(many, "getMatrixAt");
+    load.mockResolvedValue({ scene: new Group().add(many) } as unknown as GLTF);
+    await expect(parseShapeFile(new ArrayBuffer(0))).rejects.toMatchObject({ reason: "too_fine" });
+    expect(matrix).not.toHaveBeenCalled();
+    load.mockRestore();
+  });
+
+  it("面を繰り返す配置は、配置ごとに面を置く", async () => {
+    const load = vi.spyOn(GLTFLoader.prototype, "parseAsync");
+    const pair = new InstancedMesh(new BoxGeometry(0.1, 0.1, 0.1), undefined, 2);
+    pair.setMatrixAt(0, new Matrix4());
+    pair.setMatrixAt(1, new Matrix4().makeTranslation(0.4, 0, 0));
+    load.mockResolvedValue({ scene: new Group().add(pair) } as unknown as GLTF);
+    const g = await parseShapeFile(new ArrayBuffer(0));
+    expect(round(extentOf(g))).toEqual([0.5, 0.1, 0.1]);
+    expect(volume(g)).toBeCloseTo(0.002, 9);
+    load.mockRestore();
+  });
+
   it("glTF の Y 上の軸を Z 上に戻し、外接箱の中心を原点に置く", async () => {
     const g = await parse(
       boxGlb([0.1, 0.3, 0.2], (json) => {
@@ -120,5 +146,30 @@ describe("部品への合わせ方", () => {
       ],
     };
     expect(shapeFilesOf(design)).toEqual([at({ part: "A", offset: [0, 0, 0.01] })]);
+  });
+});
+
+describe("部品に置く形状", () => {
+  const box = (x: number) => new BoxGeometry(x, 0.1, 0.1);
+  const part = (part: string, file: string) => at({ part, file, size: [0.1, 0.1, 0.1] });
+
+  it("大きさが合う形だけを描き、合わない形は箱のままにして知らせる", () => {
+    const { shapes, notices } = resolveShapes(
+      [part("A", "a.glb"), part("B", "b.glb")],
+      ["a.glb", "b.glb"],
+      { data: [box(0.1), box(0.2)], errors: [null, null] },
+    );
+    expect([...shapes.keys()]).toEqual(["A"]);
+    expect(notices).toMatchObject([{ kind: "size", part: "B", file: "b.glb" }]);
+  });
+
+  it("読み直しに失敗したファイルは、前に読めた形を描かない", () => {
+    const error = new Error("gone");
+    const { shapes, notices } = resolveShapes([part("A", "a.glb")], ["a.glb"], {
+      data: [box(0.1)],
+      errors: [error],
+    });
+    expect(shapes.size).toBe(0);
+    expect(notices).toEqual([{ kind: "failed", file: "a.glb", error }]);
   });
 });
