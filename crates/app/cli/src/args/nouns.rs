@@ -376,6 +376,9 @@ pub struct NetArgs {
     /// Rail voltage (e.g. `"12 V"`)
     #[arg(long, allow_hyphen_values = true)]
     pub rail: Option<String>,
+    /// Whether the voltage is regulated (true / false). Without it, a net with a rail is taken as regulated, except one fed by a battery or a solar array
+    #[arg(long)]
+    pub regulated: Option<String>,
     /// Current limit (e.g. `"2 A"`)
     #[arg(long)]
     pub limit: Option<String>,
@@ -387,6 +390,9 @@ pub struct NetArgs {
     /// Bus master (`OBC.CAN1`)
     #[arg(long)]
     pub master: Option<String>,
+    /// Remarks (shown in the power channel table of `fune report export`)
+    #[arg(long)]
+    pub note: Option<String>,
     #[command(flatten)]
     pub edit: EditOpts,
 }
@@ -404,6 +410,9 @@ pub struct NetSetArgs {
     pub source: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     pub rail: Option<String>,
+    /// Whether the voltage is regulated (true / false). Without it, a net with a rail is taken as regulated, except one fed by a battery or a solar array
+    #[arg(long)]
+    pub regulated: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     pub limit: Option<String>,
     #[arg(long)]
@@ -412,6 +421,9 @@ pub struct NetSetArgs {
     pub bitrate: Option<String>,
     #[arg(long)]
     pub master: Option<String>,
+    /// Remarks (shown in the power channel table of `fune report export`)
+    #[arg(long)]
+    pub note: Option<String>,
     #[command(flatten)]
     pub edit: EditOpts,
 }
@@ -428,7 +440,7 @@ pub enum NetCmd {
     /// Remove net fields (e.g. `fune net unset P5V limit`)
     Unset {
         id: String,
-        /// label, source, rail, limit, protocol, bitrate, master
+        /// label, source, rail, regulated, limit, protocol, bitrate, master, note
         field: String,
         #[command(flatten)]
         edit: EditOpts,

@@ -389,7 +389,7 @@ flowchart LR
 | Group | Subsystem or nested folder | a directory under `parts/` that has no same-named file (the top level is usually a subsystem ID) | none (the subsystem's display name is a built-in vocabulary entry; allocations are in `budget/allocation.toml`) |
 | Part | A use in the product tree (ElementUsage) | `parts/<…>/<ID>.toml` | definition (catalog / kind), trade candidates, count and redundancy, mounting target and relative attitude, override values, the nets the ports belong to Writing one state of a per-state value (`fune set RW_X.power.on "2 W"`) leaves the other states as they were: the catalog value (including a catalog value that is one constant for every state) and the source of each state that was not written. |
 | Mode | The satellite's operating mode | `modes/<ID>.toml` | duration, part → {state, time fraction, active count, spare state}, eclipse override, joint laws per part (§7.12) |
-| Net | Electrical connection (logical) | `nets/<ID>.toml` | kind (power / data / rf), rail voltage, source port, current limit, protocol |
+| Net | Electrical connection (logical) | `nets/<ID>.toml` | kind (power / data / rf), rail voltage, regulated or not, source port, current limit, protocol, remarks |
 | Harness | Cable segment (physical) | `harness/<ID>.toml` | ports at both ends, the nets it carries, wire, number of cores, length |
 | Case | Analysis case | `cases/<ID>.toml` | a mode or mode time series, a phase (§7.10), which side of the uncertainty to read, Sun distance (cruise), the start time `epoch` (a day on the orbit), orbit, attitude law, environment conditions, period |
 | Phase | Mission phase (commissioning, nominal operations, disposal) | `phases/<ID>.toml` | order, start and end conditions (free text), duration, the modes used, and optional configuration selection and overrides of the orbit and of the attitude law per mode for the cases that name the phase (§7.10) |
@@ -518,10 +518,12 @@ pub struct Net {
     pub label: Option<String>,
     pub source: Option<PortRef>,           // the power source ("PCDU.OUT3")
     pub rail: Option<Authored<Quantity>>,
+    pub regulated: Option<bool>,
     pub limit: Option<Authored<Quantity>>,
     pub protocol: Option<Symbol>,
     pub bitrate: Option<Authored<Quantity>>,
     pub master: Option<PortRef>,
+    pub note: Option<String>,
 }
 
 pub struct Harness {
@@ -1670,6 +1672,18 @@ Known biases: **without a member section** the frame stiffness is omitted (frequ
 
 A part's `size` is its bounding box. The optional enumeration attribute `shape` says what fills the box: `box` (the default when not written, so existing designs read as before), `cylinder` or `sphere`. For a cylinder, `shape_axis` (`x`, `y` or `z`; default `z`; the part's own axes) is the axis: the height is `size` along it and the diameter is the other two sides (an elliptic cylinder if they differ; a sphere is an ellipsoid if the sides differ). An unknown value reads as a box. **`size` is always the whole bounding box of the shape.** The 3-D view and `structure.mass_properties` use the shape (and so does every analysis that takes the inertia from the shared mass properties: the attitude analyses, e.g. `aocs.slew_time` and the gravity-gradient torque, change with the inertia of a cylinder or sphere) (`fune_projection::body_boxes::shape_of`, `sat_analysis::structure::BodyShape`); every other analysis (interference, launch fit, outline, thermal, aerodynamic and solar areas, the coarse FEM) uses the bounding box, so a cylinder or sphere is treated slightly larger there.
 
+### Shape file (`shape_file`, `shape_file_rotation`, `shape_file_offset`)
+
+A part can name a GLB file (binary glTF 2.0) that shows its real shape. The file is in the design's `shapes/` directory, and `shape_file` is its name, for example `stt.glb` (letters, digits, `_`, `-` and `.`; no subdirectory). A catalog item can set the attributes too; the file is always looked up in this design's `shapes/`. **The file is only a picture for the 3D view: no analysis reads it**, so `size` and `shape` are still needed.
+
+- **Axes.** glTF has Y up. The view turns the file back to Z up, so a file exported from CAD has the CAD's own axes. `shape_file_rotation` then rotates it about the part's x axis, then y, then z.
+- **Position.** The center of the file's bounding box, after the rotation, is put at the part's origin (the center of `size`). `shape_file_offset` moves it from there along the part's axes.
+- **Limits.** At most 64 MiB and 1,000,000 triangles. The file must contain everything it needs: references to other files or URLs are not followed. Draco and meshopt compression are not supported. Colors, textures and animations are ignored; the part is drawn in the color of its subsystem, temperature or finding. Edge lines are not drawn for a file with more than 100,000 triangles.
+- **Problems.** If the file cannot be drawn, the part is drawn from `size` and `shape`, and the page says why. The same happens when a side of the file's bounding box differs from `size` by more than a factor of 1.25, which usually means a wrong unit or rotation.
+- **Revision.** `shapes/` is part of the design and belongs in git, but it is not part of the design's revision, and the edit history does not cover it. Do not put a vendor's CAD data in a public repository without permission; the converted file counts too.
+
+Not supported yet: importing STEP (#344), uploading from the GUI, and shape files in shared catalogs.
+
 ## 6. Product tree and mounting
 
 ### 6.1 Two hierarchies
@@ -1837,6 +1851,8 @@ The system diagram is built and drawn from "the nets plus each part's ports".
 
 - `source` and `master` (and the harness's `from` and `to`) are written as a `"part.port"` string and become a `PortRef` (part ID and port name) when read.
   If it is not in this form, the file is not read, as an error in the file's shape (`toml.schema`, with line number). Whether the part and port exist is checked by `fune check`.
+- `regulated` (optional, `true` or `false`) says whether the voltage of a power net is regulated. Without it, a net with a `rail` is taken as regulated, except one whose source is a battery or that a solar panel is on. Write `regulated = false` for an output that passes the battery voltage through and still has a nominal `rail`. It decides the class of the net in the system diagram and the voltage column of the power channel table ([report.md](report.md#power-channels)); no analysis reads it.
+- `note` (optional) is free text, the remarks of that table.
 - A **return (GND) net** is one with `kind = "power"` and `rail` of 0, or one whose ID contains the word `GND` or `RTN` (words separated by `_`; case-insensitive)
   (`fune_model::design::Net::is_return`). In the system diagram it is drawn in the GND layer. The display name (`label`) is not looked at.
 
@@ -2802,6 +2818,7 @@ my-sat-design/
 ├── requirements/<ID>.toml       # requirements (§7.9)
 ├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── view/
+├── shapes/<name>.glb            # shape files of parts, for the 3D view only (`shape_file`)
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
