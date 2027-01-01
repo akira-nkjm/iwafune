@@ -1,6 +1,7 @@
 //! 熱（定常）（`thermal.steady`）。ケース（高温・低温など）ごとに節点温度の定常解を求め、保管・動作・性能の温度範囲と比べる。
 //! 解法は [`crate::thermal::network`]、入熱は [`crate::thermal::orbit_heat`]。
 
+use crate::joint::JointLaws;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, Detailed, System, Verdict,
 };
@@ -22,6 +23,7 @@ use crate::thermal::range::{
 };
 use sat_units::typed::{Fraction, Power, Qty, Temperature};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// 定常のケース。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -43,6 +45,9 @@ pub struct ThermalSteadyCase {
     /// 定常では、下側の設定温度に節点を保つ電力を出す（定義は `network::heater_steady`）。`loads` や `mode_loads` に同じ部品を入れない
     #[serde(default)]
     pub heaters: Vec<ThermalHeater>,
+    /// このケース（モード）で `network.joints` と違う関節の則。ほかの関節は `network` の則のまま
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joint_laws: JointLaws,
 }
 
 /// 熱（定常）の入力。
@@ -172,7 +177,10 @@ impl Analysis for ThermalSteady {
                         check
                     }));
                 }
-                solve_case(&net, &case, &margin)
+                match input.network.with_joint_laws(&c.joint_laws)? {
+                    Some(own) => solve_case(&Compiled::new(&own)?, &case, &margin),
+                    None => solve_case(&net, &case, &margin),
+                }
             })
             .collect::<Result<Vec<_>, _>>()?;
         let envelope = envelope(&net.nodes, &cases, &margin);
