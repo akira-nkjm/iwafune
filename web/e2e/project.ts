@@ -60,7 +60,15 @@ export async function withProject(use: (project: Project) => Promise<void>) {
   }
 }
 
-/** 履歴とロックを置く作業用ディレクトリを除き、プロジェクトの全ファイルをバイト単位で読む。 */
+/** 書き込みの途中だけある tmp と退避（`.<名前>.tmp`・`.<名前>.bak`）が、一覧と読み取りの間に消えたか */
+function finishedWrite(name: string, error: unknown) {
+  return /^\..+\.(tmp|bak)$/.test(name) && (error as NodeJS.ErrnoException).code === "ENOENT";
+}
+
+/**
+ * 履歴とロックを置く作業用ディレクトリを除き、プロジェクトの全ファイルをバイト単位で読む。
+ * 書き込みの途中にも呼べる。消えずに残った tmp と退避は結果に含める。
+ */
 export async function projectFiles(root: string) {
   const files = new Map<string, Buffer>();
   async function read(dir: string) {
@@ -68,7 +76,13 @@ export async function projectFiles(root: string) {
       if (dir === root && entry.name === ".fune") continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) await read(path);
-      else if (entry.isFile()) files.set(relative(root, path), await readFile(path));
+      else if (entry.isFile()) {
+        try {
+          files.set(relative(root, path), await readFile(path));
+        } catch (error) {
+          if (!finishedWrite(entry.name, error)) throw error;
+        }
+      }
     }
   }
   await read(root);
