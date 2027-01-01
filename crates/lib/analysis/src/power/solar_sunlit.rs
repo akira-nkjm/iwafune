@@ -9,7 +9,7 @@ use super::solar::{
     AlbedoModel, JointAngleSummary, JointTrace, SolarArray, SolarLife, joint_check, total,
 };
 mod albedo;
-use super::solar::{ShadowSamples, SolarShading};
+use super::solar::{JointLaws, ShadowSamples, SolarShading};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, System, is_sunlit, masked_time_mean,
 };
@@ -20,6 +20,7 @@ use sat_astro::math::Vec3;
 use sat_astro::timeline::{self, TimelineSample, TimelineSpec};
 use sat_units::typed::{Angle, Power, Qty};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// 日照時の発電の入力。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +40,9 @@ pub struct SolarSunlitCase {
     #[serde(default)]
     pub label: String,
     pub sun: SolarSunlitSun,
+    /// このケース（モード）で `array.joints` と違う関節の則。ほかの関節は `array` の則のまま
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joint_laws: JointLaws,
 }
 
 /// 太陽方向の与え方。
@@ -187,6 +191,7 @@ fn evaluate_case(
     shading: Option<&SolarShading<'_>>,
     case: &SolarSunlitCase,
 ) -> Result<CaseEvaluation, AnalysisError> {
+    array.validate_laws(&case.joint_laws)?;
     let samples = match &case.sun {
         SolarSunlitSun::Direction { sun_dir_body } => {
             if sun_dir_body.normalized().is_none() {
@@ -233,7 +238,7 @@ fn summarize(
     let mut trace = s.albedo.map(|_| AlbedoTrace::new(n));
     let mut angle = vec![Vec::with_capacity(s.t.len()); n];
     let mut traces = empty_traces(array, s.t.len());
-    let mut state = array.joint_state();
+    let mut state = array.joint_state_with(&case.joint_laws);
     let mut shadow_samples = ShadowSamples::new();
     let (mut eol_min, mut eol_max) = (f64::INFINITY, 0.0_f64);
     for (k, (&(sun, flux), &lit)) in s.points.iter().zip(&s.lit).enumerate() {
@@ -335,6 +340,7 @@ mod tests {
                 id: "sun_z".to_owned(),
                 label: "+Z Sun pointing".to_owned(),
                 sun: SolarSunlitSun::Direction { sun_dir_body: sun },
+                joint_laws: Default::default(),
             }],
         }
     }
@@ -379,6 +385,7 @@ mod tests {
                 sun: SolarSunlitSun::Timeline {
                     timeline: Box::new(leo_timeline(law, 1.0, 30.0)),
                 },
+                joint_laws: Default::default(),
             })
             .collect();
         let out = SolarSunlit::run(&i).unwrap();
