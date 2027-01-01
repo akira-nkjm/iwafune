@@ -28,4 +28,9 @@ repeats: boolean,
 /**
  * 点の数の上限のために点の間の向きの変わりを `limits.many_turn_deg` より広げたときの、その角（広げていなければ `None`）
  */
-coarse_turn: QuantityView | null, };
+coarse_turn: QuantityView | null, 
+/**
+ * 1 周の長さの目安 [s]。周期的な軌道は周期、1 回限りの軌道は 1 周する時間の平均（1 周に満たなければ `None`）。
+ * 再生の速さの初めの値に使う
+ */
+revolution_s: number | null, };

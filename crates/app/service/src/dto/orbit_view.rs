@@ -99,6 +99,9 @@ pub struct OrbitViewPath {
     pub repeats: bool,
     /// 点の数の上限のために点の間の向きの変わりを `limits.many_turn_deg` より広げたときの、その角（広げていなければ `None`）
     pub coarse_turn: Option<QuantityView>,
+    /// 1 周の長さの目安 [s]。周期的な軌道は周期、1 回限りの軌道は 1 周する時間の平均（1 周に満たなければ `None`）。
+    /// 再生の速さの初めの値に使う
+    pub revolution_s: Option<f64>,
 }
 
 /// 地上軌跡。日付変更線（経度 ±180°）で線分に分け、またぐ所は補間した境の点を両側に足す。
