@@ -27,6 +27,8 @@ pub enum Item {
     Mass,
     /// モードごとの電力表
     ModePower,
+    /// 電源のチャンネルの割り当て表（分配器ごと。分配器のある設計だけが既定の項目に入る）
+    PowerChannels,
     /// 回線バジェットの入力表と結果表（回線ごと）
     LinkBudget,
     /// 温度の結果表
@@ -46,9 +48,10 @@ pub enum Item {
 
 impl Item {
     /// すべての項目（書き出しの順）。
-    pub const ALL: [Item; 9] = [
+    pub const ALL: [Item; 10] = [
         Item::Mass,
         Item::ModePower,
+        Item::PowerChannels,
         Item::LinkBudget,
         Item::ThermalResult,
         Item::ThermalHistory,
@@ -63,6 +66,7 @@ impl Item {
         match self {
             Item::Mass => "mass",
             Item::ModePower => "mode-power",
+            Item::PowerChannels => "power-channels",
             Item::LinkBudget => "link-budget",
             Item::ThermalResult => "thermal-result",
             Item::ThermalHistory => "thermal-history",
@@ -173,7 +177,7 @@ pub struct Table {
     /// 解析ケースの ID（ケースによる項目だけ。ケースを指定しなかったときも、使われた既定のケースの ID）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case: Option<String>,
-    /// 回線バジェットの回線（`<名前>@<地上局>`）
+    /// 回線バジェットの回線（`<名前>@<地上局>`）か、電源の分配器の部品 ID
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
     /// 同じ項目の中の種類（回線バジェットの `input` と `result`）

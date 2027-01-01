@@ -227,3 +227,40 @@ fn default_growth_margin_is_applied_by_the_analysis() {
     input.default_growth_margin = Some(Fraction::new(0.2));
     assert_eq!(input.default_growth_margin(), 0.2);
 }
+
+fn group(ids: &[&str]) -> std::collections::BTreeSet<String> {
+    ids.iter().map(|id| (*id).to_owned()).collect()
+}
+
+#[test]
+fn group_loads_take_the_largest_mode_by_hand() {
+    let mut i = input();
+    i.modes.push(ModeDef {
+        id: "SAFE".into(),
+        label: "Safe".into(),
+        assignments: vec![
+            assign("OBC", "on", &[]),
+            assign("TRX", "rx", &[]),
+            assign("CAM", "off", &[]),
+            assign("HTR", "on", &[("off", 0.5)]),
+        ],
+        eclipse: vec![assign("CAM", "on", &[])],
+    });
+    i.parts[3].power.by_state.insert("off".into(), Qty::ZERO);
+    let loads = group_loads(
+        &i,
+        &[group(&["CAM", "TRX"]), group(&["HTR"]), group(&["NONE"])],
+    )
+    .unwrap();
+    let w = |q: Option<Qty<Power>>| q.unwrap().value();
+    // NOMINAL: 平均 0.2×5 + 2.8 = 3.8 W、最大 5 + 10 = 15 W。SAFE の日照中: 2 W・2 W、蝕中: 5 + 2 = 7 W・7 W
+    assert!((w(loads[0].nominal) - 7.0).abs() < 1e-12);
+    assert!((w(loads[0].peak) - 15.0).abs() < 1e-12);
+    assert!(loads[0].uncounted.is_empty());
+    // NOMINAL に割り当てが無いので数えられていない部品として残る。SAFE の平均は 0.5×3 W、最大は 3 W
+    assert!((w(loads[1].nominal) - 1.5).abs() < 1e-12);
+    assert!((w(loads[1].peak) - 3.0).abs() < 1e-12);
+    assert_eq!(loads[1].uncounted, group(&["HTR"]));
+    assert_eq!((loads[2].nominal, loads[2].peak), (None, None));
+    assert_eq!(loads[2].uncounted, group(&["NONE"]));
+}

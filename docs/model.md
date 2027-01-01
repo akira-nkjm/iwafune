@@ -389,7 +389,7 @@ flowchart LR
 | Group | Subsystem or nested folder | a directory under `parts/` that has no same-named file (the top level is usually a subsystem ID) | none (the subsystem's display name is a built-in vocabulary entry; allocations are in `budget/allocation.toml`) |
 | Part | A use in the product tree (ElementUsage) | `parts/<…>/<ID>.toml` | definition (catalog / kind), trade candidates, count and redundancy, mounting target and relative attitude, override values, the nets the ports belong to Writing one state of a per-state value (`fune set RW_X.power.on "2 W"`) leaves the other states as they were: the catalog value (including a catalog value that is one constant for every state) and the source of each state that was not written. |
 | Mode | The satellite's operating mode | `modes/<ID>.toml` | duration, part → {state, time fraction, active count, spare state}, eclipse override, joint laws per part (§7.12) |
-| Net | Electrical connection (logical) | `nets/<ID>.toml` | kind (power / data / rf), rail voltage, source port, current limit, protocol |
+| Net | Electrical connection (logical) | `nets/<ID>.toml` | kind (power / data / rf), rail voltage, regulated or not, source port, current limit, protocol, remarks |
 | Harness | Cable segment (physical) | `harness/<ID>.toml` | ports at both ends, the nets it carries, wire, number of cores, length |
 | Case | Analysis case | `cases/<ID>.toml` | a mode or mode time series, a phase (§7.10), which side of the uncertainty to read, Sun distance (cruise), the start time `epoch` (a day on the orbit), orbit, attitude law, environment conditions, period |
 | Phase | Mission phase (commissioning, nominal operations, disposal) | `phases/<ID>.toml` | order, start and end conditions (free text), duration, the modes used, and optional configuration selection and overrides of the orbit and of the attitude law per mode for the cases that name the phase (§7.10) |
@@ -518,10 +518,12 @@ pub struct Net {
     pub label: Option<String>,
     pub source: Option<PortRef>,           // the power source ("PCDU.OUT3")
     pub rail: Option<Authored<Quantity>>,
+    pub regulated: Option<bool>,
     pub limit: Option<Authored<Quantity>>,
     pub protocol: Option<Symbol>,
     pub bitrate: Option<Authored<Quantity>>,
     pub master: Option<PortRef>,
+    pub note: Option<String>,
 }
 
 pub struct Harness {
@@ -1850,6 +1852,8 @@ The system diagram is built and drawn from "the nets plus each part's ports".
 
 - `source` and `master` (and the harness's `from` and `to`) are written as a `"part.port"` string and become a `PortRef` (part ID and port name) when read.
   If it is not in this form, the file is not read, as an error in the file's shape (`toml.schema`, with line number). Whether the part and port exist is checked by `fune check`.
+- `regulated` (optional, `true` or `false`) says whether the voltage of a power net is regulated. Without it, a net with a `rail` is taken as regulated, except one whose source is a battery or that a solar panel is on. Write `regulated = false` for an output that passes the battery voltage through and still has a nominal `rail`. It decides the class of the net in the system diagram and the voltage column of the power channel table ([report.md](report.md#power-channels)); no analysis reads it.
+- `note` (optional) is free text, the remarks of that table.
 - A **return (GND) net** is one with `kind = "power"` and `rail` of 0, or one whose ID contains the word `GND` or `RTN` (words separated by `_`; case-insensitive)
   (`fune_model::design::Net::is_return`). In the system diagram it is drawn in the GND layer. The display name (`label`) is not looked at.
 
