@@ -93,20 +93,34 @@ describe("平面への射影と図の窓", () => {
         [10, 0],
         [30, 5],
       ],
-      1,
+      0,
     );
     expect(w.cx).toBe(15);
     expect(w.cy).toBe(2.5);
     // 広がりは x が 30（原点を含む）、y が 5: 半幅は 30 / 2 × 1.12 と 5 / 2 × 1.12
     expect(w.hx).toBeCloseTo(16.8, 9);
     expect(w.hy).toBeCloseTo(2.8, 9);
-    // 点が無ければ、下限（原点の天体の半径）
-    expect(planeBounds([], 6_400_000)).toEqual({
-      cx: 0,
-      cy: 0,
-      hx: 6_400_000,
-      hy: 6_400_000,
-    });
+    // 点が無ければ、原点の天体
+    const empty = planeBounds([], 100);
+    expect([empty.cx, empty.cy]).toEqual([0, 0]);
+    expect(empty.hx).toBeCloseTo(112, 9);
+    expect(empty.hy).toBeCloseTo(112, 9);
+  });
+
+  it("軌跡が片側に偏っていても、原点の天体の全体を収める", () => {
+    const radius = 6_400_000;
+    const w = planeBounds(
+      [
+        [-2 * radius, 0],
+        [0, 2 * radius],
+        [2 * radius, 0],
+      ],
+      radius,
+    );
+    expect(w.cy - w.hy).toBeLessThan(-radius);
+    expect(w.cy + w.hy).toBeGreaterThan(2 * radius);
+    expect(w.cx - w.hx).toBeLessThan(-2 * radius);
+    expect(w.cx + w.hx).toBeGreaterThan(2 * radius);
   });
 
   it("目盛りは 1・2・5 の倍数で、窓の中だけ", () => {
