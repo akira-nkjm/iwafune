@@ -4,6 +4,7 @@
 //! 節点 i の熱収支: `C_i dT_i/dt = Q_i + Σ_j G_ij (T_j − T_i) + Σ_j σ R_ij (T_j⁴ − T_i⁴) − Σ_s ε_s σ A_s (T_i⁴ − T_space⁴)`。
 //! Q_i は外部入熱（吸収した太陽・アルベド・地球赤外）と内部発熱（`load`）の和。外面の α/ε は `surface` が表面材から求める。`fixed_temperature` を持つ節点は境界（温度一定）。
 
+use crate::joint::{JointLaws, check_law_ids};
 use crate::spec::AnalysisError;
 use crate::structure::external_geometry::{LitSurfaces, ShadowingInput};
 use crate::thermal::enclosure::ThermalEnclosure;
@@ -181,6 +182,23 @@ pub struct ThermalNetwork {
     /// 升に分ける板（`subdivide`）。書いた部品の節点は升の節点に置き換わる
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plates: Vec<ThermalPlate>,
+}
+
+impl ThermalNetwork {
+    /// 関節の則に `laws`（あるモードで違う則）を重ねた網。`laws` が空なら None（この網のまま使える）。
+    pub(crate) fn with_joint_laws(&self, laws: &JointLaws) -> Result<Option<Self>, AnalysisError> {
+        if laws.is_empty() {
+            return Ok(None);
+        }
+        check_law_ids(laws, self.joints.iter().map(|j| j.id.as_str()), "Thermal")?;
+        let mut net = self.clone();
+        for joint in &mut net.joints {
+            if let Some(law) = laws.get(&joint.id) {
+                joint.law = law.clone();
+            }
+        }
+        Ok(Some(net))
+    }
 }
 
 /// 添字に直した外面。

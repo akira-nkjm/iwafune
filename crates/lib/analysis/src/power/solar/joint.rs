@@ -6,7 +6,7 @@
 //! 面や箱を動かす関節は 1 つです（連鎖に複数あれば射影が不足入力にします）。影の姿勢にも同じ角度を使います。
 
 use super::{SolarArray, SolarPanel};
-use crate::joint::{SolarJointLaw, SolarJointRange};
+use crate::joint::{JointLaws, SolarJointLaw, SolarJointRange, check_law_ids};
 use crate::spec::{AnalysisError, Check, Verdict};
 use sat_astro::math::Vec3;
 use sat_astro::math::joint::rotate_about;
@@ -59,6 +59,8 @@ pub struct JointAngleSummary {
 /// 時系列を順に進めるときの関節の角度（太陽が軸の方向にあって角度が決まらないとき、1 つ前の角度を保つための記憶）。
 #[derive(Debug, Clone)]
 pub struct JointState {
+    /// 使う則（[`SolarArray::joints`] の順）
+    laws: Vec<SolarJointLaw>,
     angles: Vec<f64>,
 }
 
@@ -67,26 +69,63 @@ impl JointState {
     pub fn angles(&self) -> &[f64] {
         &self.angles
     }
+
+    /// 関節 `i` に使う則。
+    pub(super) fn law(&self, i: usize) -> &SolarJointLaw {
+        &self.laws[i]
+    }
 }
 
 impl SolarArray {
+    /// `laws` を重ねた、関節ごとの則（[`SolarArray::joints`] の順）。
+    pub(crate) fn laws_with(&self, laws: &JointLaws) -> Vec<SolarJointLaw> {
+        self.joints
+            .iter()
+            .map(|j| laws.get(&j.id).unwrap_or(&j.law).clone())
+            .collect()
+    }
+
+    /// 関節の則に `laws`（あるモードで違う則）を重ねた組。
+    pub(crate) fn with_laws(&self, laws: &JointLaws) -> Self {
+        let mut array = self.clone();
+        for (joint, law) in array.joints.iter_mut().zip(self.laws_with(laws)) {
+            joint.law = law;
+        }
+        array
+    }
+
     /// 関節の最初の角度。
     pub fn joint_state(&self) -> JointState {
+        self.joint_state_with(&JointLaws::new())
+    }
+
+    /// `laws`（あるモードで違う則）を重ねた関節の、最初の角度。
+    pub(crate) fn joint_state_with(&self, laws: &JointLaws) -> JointState {
+        let laws = self.laws_with(laws);
         JointState {
             angles: self
                 .joints
                 .iter()
-                .map(|j| j.law.initial_angle(j.range))
+                .zip(&laws)
+                .map(|(j, law)| law.initial_angle(j.range))
                 .collect(),
+            laws,
         }
+    }
+
+    /// モードの則の検査（関節の ID と、軸と範囲に対する則の値）。
+    pub(crate) fn validate_laws(&self, laws: &JointLaws) -> Result<(), AnalysisError> {
+        check_law_ids(laws, self.joints.iter().map(|j| j.id.as_str()), "Solar")?;
+        self.joints
+            .iter()
+            .filter_map(|j| Some((j, laws.get(&j.id)?)))
+            .try_for_each(|(j, law)| law.validate(j.axis, j.range, "Solar", &j.id))
     }
 
     /// 時系列の次のサンプルへ進める（機体座標の太陽方向 `sun_dir_body`。長さは問わない）。
     pub fn advance_joints(&self, state: &mut JointState, sun_dir_body: Vec3) {
-        for (joint, angle) in self.joints.iter().zip(&mut state.angles) {
-            *angle = joint
-                .law
-                .angle_for(joint.axis, joint.range, sun_dir_body, *angle);
+        for ((joint, law), angle) in self.joints.iter().zip(&state.laws).zip(&mut state.angles) {
+            *angle = law.angle_for(joint.axis, joint.range, sun_dir_body, *angle);
         }
     }
 

@@ -54,6 +54,7 @@ fn margin_on(i: &SizingInput, epoch: Epoch, beta: Qty<sat_units::typed::Angle>, 
         sequence_timing: Default::default(),
         base_mode: None,
         mode_attitudes: BTreeMap::new(),
+        mode_joint_laws: BTreeMap::new(),
     })
     .unwrap();
     out.cases[0].energy_margin_per_orbit.unwrap().value()
