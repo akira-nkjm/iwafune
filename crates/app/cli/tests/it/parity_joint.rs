@@ -377,3 +377,41 @@ fn joint_overrides_match_between_cli_and_http() {
     }
     assert_eq!(snapshot_files(&cli), before);
 }
+
+/// 空の `--mode`・`--configuration` は、省いたことにせずに拒む（`--rm` で部品の関節を外さない）。
+#[test]
+fn an_empty_override_site_is_refused_without_writing() {
+    let (_t, root) = common::demo_copy();
+    let before = snapshot_files(&root);
+    for flag in ["--mode", "--configuration"] {
+        for id in ["", " "] {
+            let args = ["part", "joint", "SAP_PY", flag, id, "--rm"];
+            let out = fune().arg("-C").arg(&root).args(args).output().unwrap();
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(!out.status.success(), "{args:?} should fail");
+            assert!(err.contains(&format!("{flag} needs an ID")), "{err}");
+        }
+    }
+    assert_eq!(snapshot_files(&root), before);
+}
+
+/// 手で書かれたインライン表の上書きも、部品の名前の変更に付いてくる。
+#[test]
+fn an_inline_override_follows_a_renamed_part() {
+    let (_t, root) = common::demo_copy();
+    for file in ["modes/SAFE.toml", "configurations/STOWED.toml"] {
+        let path = root.join(file);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let inline =
+            "joint = { SAP_PY = { law = \"fixed\", angle = { value = 0.0, unit = \"deg\" } } }\n";
+        std::fs::write(&path, format!("{inline}{text}")).unwrap();
+    }
+    run_cli(&root, &["part", "rename", "SAP_PY", "PADDLE"]);
+    for file in ["modes/SAFE.toml", "configurations/STOWED.toml"] {
+        let text = std::fs::read_to_string(root.join(file)).unwrap();
+        assert!(
+            text.starts_with("joint = { PADDLE = { law"),
+            "{file}: {text}"
+        );
+    }
+}
