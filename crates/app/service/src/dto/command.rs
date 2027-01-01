@@ -121,6 +121,8 @@ pub enum CommandText {
     ConfigurationAdd(super::ConfigurationText),
     /// `fune configuration set <ID> …`（無ければ作り、あれば見出しの欄を置き換える。部品ごとの姿勢は今のまま残す）
     ConfigurationSet(super::ConfigurationText),
+    /// `fune table import <ID> <ファイル> …`（CCSDS OEM の本文を `tables/<ID>` の表にする。同じ ID があれば `replace` でなければ拒む）
+    TableImport(super::TableImportText),
     /// `fune ground add <ID> --label … --latitude "35.7 deg" …`（`conditions/ground/<ID>.toml` を作る。同じ ID があれば拒む）
     GroundAdd(super::GroundAddText),
     /// `fune requirement add <ID> --statement … --quantity Mass --kind at_most --value "12 kg" …`（同じ ID があれば拒む）
