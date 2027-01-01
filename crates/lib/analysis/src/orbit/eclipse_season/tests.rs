@@ -437,3 +437,39 @@ fn lunar_orbit_has_a_parent_eclipse_candidate() {
     assert_eq!(last.eclipse, event.duration);
     assert_eq!(last.parent.unwrap().end, event.end);
 }
+
+/// 低軌道から静止軌道の高さへ上げる推移では、上げたあとにだけ届く月の影を、初めから高い軌道にいたときと同じに見つける。
+#[test]
+fn a_raised_orbit_finds_the_shadow_only_it_reaches() {
+    use crate::propulsion::OrbitSegment;
+    let day = 86400.0;
+    let span = 6.0 * day;
+    let low = orbit()
+        .rebased_at(Epoch::parse("2027-06-01T00:00:00Z").unwrap())
+        .unwrap();
+    let mut high = low.rebased_at(low.epoch.plus_seconds(day)).unwrap();
+    high.elements.semi_major_axis = Qty::from_raw(42_164e3);
+    high.elements.raan = Qty::ZERO;
+    let search = |history: &OrbitHistory, orbit: &OrbitSpec, span_s: f64| {
+        parent::search(history, orbit, span_s).unwrap().unwrap()
+    };
+    // この新月（2027-06-04）の月の影は、低軌道には届かない
+    let stay = search(&OrbitHistory::constant(low.clone()), &low, span);
+    assert_eq!(stay.windows, 0);
+    let expected = search(&OrbitHistory::constant(high.clone()), &high, span - day);
+    assert_eq!(expected.events.len(), 1);
+    let mut history = OrbitHistory::constant(low.clone());
+    history.segments.push(OrbitSegment {
+        start: Qty::from_raw(day),
+        maneuver: Some("RAISE".into()),
+        thrusting: false,
+        estimated: false,
+        mass: None,
+        orbit: high,
+    });
+    let raised = search(&history, &low, span);
+    assert_eq!(raised.events.len(), 1);
+    let (a, b) = (&raised.events[0], &expected.events[0]);
+    assert!(a.start.seconds_since(b.start).abs() < 1e-3);
+    assert!((a.duration.value() - b.duration.value()).abs() < 1e-3);
+}

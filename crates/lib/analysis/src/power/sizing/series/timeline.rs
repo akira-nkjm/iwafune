@@ -90,7 +90,7 @@ fn season_timeline(timeline: &TimelineSpec, epoch: Epoch, beta: Qty<Angle>) -> T
 
 /// 候補日の時系列。サンプル日の候補は日付と β を替えるだけ（期間は入力のまま）。
 /// 中心天体のほかの天体の影を含む蝕の候補は、蝕の 1 周前から始め、蝕の長さと蝕のあとの 1 周を含む整数周回の期間にする
-/// （入力の期間のほうが長ければそちら）。始めの 1 周で電池が満充電から始まり、蝕のあとの 1 周で蝕の終わりが
+/// （入力の期間のほうが長ければそちら）。季節の元期より前には始めない（季節の軌道は元期からしか決まらず、数値伝播は前へ戻れない）。始めの 1 周で電池が満充電から始まり、蝕のあとの 1 周で蝕の終わりが
 /// 時系列に収まる（蝕の中の最深の放電は、満充電からの下がり幅で決まる）。軌道は季節の軌道をその時刻まで進めたもの
 /// （β を当てると軌道の上の位置が変わり、地球の近くで幅が数千 km しかない月の影には入らなくなるため）。
 fn candidate_timeline(
@@ -101,12 +101,17 @@ fn candidate_timeline(
     let Some(event) = &candidate.parent else {
         return Ok(season_timeline(timeline, candidate.epoch, candidate.beta));
     };
-    let period = timeline.orbit().cycle().length_s();
-    let orbit = input.season.orbit_at(event.start.plus_seconds(-period))?;
+    let period = input.season.orbit_at(event.start)?.period_s();
+    // 蝕の始めまでの時間。季節の元期で切る
+    let lead = event
+        .start
+        .seconds_since(input.season.orbit.epoch)
+        .clamp(0.0, period);
+    let orbit = input.season.orbit_at(event.start.plus_seconds(-lead))?;
     let mut t = timeline.clone();
     t.sampling.orbit = orbit.into();
     t.sampling.beta = None;
-    let orbits = ((event.duration.value() + 2.0 * period) / period).ceil();
+    let orbits = ((lead + event.duration.value() + period) / period).ceil();
     t.sampling.span = Qty::from_raw(t.sampling.span.value().max(orbits * period));
     Ok(t)
 }

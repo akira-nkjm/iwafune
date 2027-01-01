@@ -56,6 +56,7 @@ pub struct ParentShadowSearch {
 
 /// `orbit` の元期から `span_s` 秒の間の、親の天体の影を含む蝕を探す。中心天体しか影を落とさない軌道（地球以外の惑星の周回）は `None`。
 /// マヌーバで軌道が変わる場合、各期間は期間の始めの軌道で伝播する（期間の中で変わる軌道は追わない）。
+/// 影が届くかは、季節の間にいる軌道のうち最も遠くまで届くもので調べる（軌道を上げたあとだけ届く影を落とさない）。
 pub(super) fn search(
     history: &OrbitHistory,
     orbit: &OrbitSpec,
@@ -65,9 +66,20 @@ pub(super) fn search(
         return Ok(None);
     };
     let central = orbit.central;
-    let e = &orbit.elements;
-    let reach = e.semi_major_axis.value() * (1.0 + e.eccentricity);
-    let period = orbit.period_s();
+    let (reach, period) = history
+        .segments
+        .iter()
+        .filter(|s| s.start.value() <= span_s && s.orbit.central == central)
+        .map(|s| &s.orbit)
+        .chain([orbit])
+        .map(|o| {
+            let e = &o.elements;
+            let apoapsis = e.semi_major_axis.value() * (1.0 + e.eccentricity);
+            (apoapsis, o.period_s())
+        })
+        .fold((0.0, 0.0), |(r, p): (f64, f64), (ri, pi)| {
+            (r.max(ri), p.max(pi))
+        });
     let pad = period + WINDOW_SCAN_STEP_S;
     let candidates = extra_shadow_windows(central, body, orbit.epoch, span_s, reach)?;
     let windows = widen(&candidates, pad, span_s);

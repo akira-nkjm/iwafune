@@ -7,6 +7,7 @@ use crate::power::energy_balance::{EnergyBalanceLoad, LoadGrowth};
 use crate::power::orbit_generation::{OrbitGeneration, OrbitGenerationInput};
 use crate::power::solar::SolarLife;
 use sat_astro::ephem::CentralBody;
+use sat_astro::force::{ForceConfig, GravityModel};
 use sat_astro::orbit::{OrbitSpec, Propagator};
 use sat_astro::shadow::ShadowModel;
 use sat_astro::time::Epoch;
@@ -222,6 +223,50 @@ fn a_parent_body_eclipse_sizes_the_battery() {
         "{}",
         note.message
     );
+}
+
+/// 月の影の蝕が季節の元期から 1 周以内に始まるときは、時系列を元期から始める（数値伝播の軌道は元期より前へ戻れない）。
+/// 期間は、蝕の始めまで + 蝕 + 1 周を含む整数周回。
+#[test]
+fn an_eclipse_just_after_the_epoch_starts_the_series_at_the_epoch() {
+    let mut i = flat_load(input());
+    // 2027-08-02 の日食（食の最大 10:07 UT 頃）の途中から始める
+    let epoch = Epoch::parse("2027-08-02T09:20:00Z").unwrap();
+    let mut orbit = i.season.orbit.rebased_at(epoch).unwrap();
+    orbit.propagator = Propagator::Numerical {
+        forces: ForceConfig::gravity_only(GravityModel::PointMass),
+    };
+    i.season = EclipseSeasonInput {
+        orbit: orbit.clone(),
+        duration: Qty::from_raw(0.5 * 86400.0),
+        step: None,
+        maneuvers: None,
+    };
+    let period = orbit.period_s();
+    let mut t = TimelineSpec::new(
+        orbit,
+        sun_pointing_z(),
+        Qty::from_raw(period),
+        Qty::from_raw(30.0),
+    );
+    t.shadow = ShadowModel::Conical;
+    i.timeline = t;
+    let search = EclipseSeason::run(&i.season).unwrap().parent_shadow;
+    let event = search.unwrap().longest.unwrap();
+    let lead = event.start.seconds_since(epoch);
+    assert!((0.0..period).contains(&lead), "{lead}");
+    assert!(
+        i.season
+            .orbit_at(event.start.plus_seconds(-period))
+            .is_err()
+    );
+    let o = Sizing::run(&i).unwrap();
+    let ts = o.time_series.as_ref().unwrap();
+    let day = ts.candidates.last().unwrap();
+    assert_eq!(day.kinds, vec![Kind::ParentEclipse]);
+    let needed = lead + event.duration.value() + period;
+    assert!(day.span.value() >= needed && day.span.value() < needed + period);
+    assert!(day.required_capacity.value() > 0.0);
 }
 
 /// モードごとの姿勢則で逆算する: 2 モード（太陽指向と天頂向きの平板のナディア指向）の面積は、それぞれの姿勢則で
