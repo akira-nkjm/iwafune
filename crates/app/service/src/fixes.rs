@@ -70,6 +70,10 @@ pub fn fixes_for(s: &Snapshot, m: &MissingInput) -> Vec<Fix> {
         }
         Target::Param(p @ ParamPath::Field { .. }) => vec![set_value(m, p.clone(), None)],
         Target::Param(ParamPath::Setting(s)) => setting_fixes(design, (target, m), s),
+        // 関節は属性ではない（軸と則が要る）。足すコマンドは不足の理由が示す
+        Target::AnyPart {
+            attr: Some(attr), ..
+        } if attr.as_str() == "joint" => Vec::new(),
         Target::AnyPart { roles, attr } => any_part(s, roles, attr.as_deref()),
         Target::Modes => vec![add_item(ListKind::Mode, None, "fune mode add <ID>")],
         Target::Maneuvers => vec![add_item(

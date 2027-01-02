@@ -66,6 +66,7 @@ registry!(
     power::EnergyBalance,
     power::Sizing,
     power::ThrustBalance,
+    power::JointDrive,
     propulsion::Maneuvers,
     propulsion::DvBudget,
     propulsion::Propellant,

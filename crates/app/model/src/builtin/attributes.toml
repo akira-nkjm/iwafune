@@ -287,6 +287,16 @@ display_unit = "A"
 min          = 0.0
 section      = "power"
 
+[rated_revolutions]
+label       = "定格の総回転数"
+label_en    = "Rated turns"
+description = "The turns a joint drive (or its slip ring) can make over its life, counting both ways of a back-and-forth motion"
+type        = "scalar"
+dimension   = "Dimensionless"
+units       = [""]
+min         = 0.0
+section     = "power"
+
 [normal]
 label       = "面の法線"
 label_en    = "Surface normal"

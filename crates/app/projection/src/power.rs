@@ -1,4 +1,4 @@
-//! 電源の射影: `power.mode_load`・`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`。
+//! 電源の射影: `power.mode_load`・`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.joint_drive`。
 
 use crate::context::Context;
 use crate::missing::MissingInputs;
@@ -23,10 +23,12 @@ use sat_analysis::spec::{Analysis, SamplingSpan};
 use sat_units::typed::{Area, Dimensionless, Energy, Fraction, Power, Time, Voltage};
 use std::collections::BTreeSet;
 
+mod drive;
 mod joints;
 mod sequence;
 mod sizing;
 mod thrust;
+pub use drive::joint_drive;
 pub use sizing::sizing;
 pub use thrust::thrust_balance;
 
@@ -328,7 +330,7 @@ fn eclipse_load_threshold(ctx: &Context<'_>) -> Option<Fraction> {
     .map(Fraction::new)
 }
 
-/// 最長継続時間の評価で下に敷く基本のモード（`analysis.power.base_mode`）。
+/// 基本のモード（`analysis.power.base_mode`）。最長継続時間の評価で下に敷き、関節の総回転数を数える。
 fn base_mode(ctx: &Context<'_>) -> Option<String> {
     ctx.setting(
         power_key(&["base_mode"]),

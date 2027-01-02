@@ -24,6 +24,7 @@ expression: text
  power        power.energy_balance          Energy balance and DoD                         time series   built from design
  power        power.sizing                  Power sizing                                   steady        built from design
  power        power.thrust_balance          Energy balance while thrusting                 time series   built from design
+ power        power.joint_drive             Joint drive time and life                      steady        built from design
  propulsion   propulsion.maneuvers          Maneuvers                                      steady        built from design
  propulsion   propulsion.dv_budget          Delta-V budget                                 steady        built from design
  propulsion   propulsion.propellant         Propellant and tanks                           steady        built from design

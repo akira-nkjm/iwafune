@@ -158,6 +158,15 @@ extends  = "component"
 role     = "structure"
 optional = ["material", "member_width", "member_wall"]
 
+# 関節（`[joint]`）を回す駆動機構。状態 `driving` が回っている間、`hold` が止まって保持している間の消費電力。
+[joint_drive]
+label    = "関節の駆動機構"
+label_en = "Joint drive"
+extends  = "component"
+states   = ["off", "hold", "driving"]
+required = ["power"]
+optional = ["rated_revolutions"]
+
 [propulsion_thruster]
 label    = "推進系スラスタ"
 label_en = "Propulsion thruster"

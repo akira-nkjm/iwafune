@@ -31,6 +31,8 @@ const FILES: &[(&str, &str)] = &[
 const READ_BUT_SAME_AS_DEFAULT: &[(&str, &str)] = &[
     // 選ぶ地上局（デモは全局と同じ）
     ("analysis/comm.toml", "comm.visibility"),
+    // 総回転数を数える基本のモード（デモは書かない）
+    ("analysis/power.toml", "power.joint_drive"),
     // 搭載推薬の余裕
     ("analysis/propulsion.toml", "structure.modal_estimate"),
     // 円錐の届く距離

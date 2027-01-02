@@ -1,6 +1,6 @@
 # Power analyses
 
-The power analyses answer four questions in concept design. How much electrical load does each operating mode draw? How much power do the solar panels produce, in sunlight and over a whole orbit? Does the battery stay within its allowed depth of discharge? How large must the array and the battery be?
+The power analyses answer the questions of concept design about power. How much electrical load does each operating mode draw? How much power do the solar panels produce, in sunlight and over a whole orbit? Does the battery stay within its allowed depth of discharge? How large must the array and the battery be? Does the drive of a paddle that follows the Sun have enough power and life?
 
 | ID | Purpose | Main inputs | Main outputs |
 |---|---|---|---|
@@ -10,6 +10,7 @@ The power analyses answer four questions in concept design. How much electrical 
 | `power.energy_balance` | Battery state of charge and energy margin | Generation, mode loads, battery, operating sequence | State of charge, depth of discharge, energy margin |
 | `power.sizing` | Panel area and battery capacity needed | Longest eclipse, loads, panels, efficiencies, mission duration | Required area and capacity, margins |
 | `power.thrust_balance` | Battery balance while a maneuver fires | Firing mode, duty, sunlit-only flag, battery | Balance per maneuver |
+| `power.joint_drive` | Drive time and life of the Sun-tracking joints | Joints, orbit, attitude laws, mode states, mission duration, rated turns | Turns per day and over the mission, drive time per mode |
 
 The analyses build on one another. All generation figures come from one panel model, and the battery model of the energy balance is reused by the sizing and the thrust balance.
 
@@ -23,6 +24,7 @@ flowchart LR
   ES["orbit.eclipse_season"] --> SZ
   EB --> SZ
   EB --> TB["power.thrust_balance"]
+  ML -. "state driving" .- JD["power.joint_drive"]
 ```
 
 ## Common ground
@@ -735,6 +737,115 @@ A 2 W base mode and a 32 W firing mode at an unrestricted duty of $u=0.1$ give a
 ### Verification and source
 
 `thrust_balance/tests.rs` checks the sunlight restriction, compares the duty-weighted eclipse load with a hand calculation, and verifies generation under the firing mode’s attitude law. Sources: [thrust_balance.rs](../../crates/lib/analysis/src/power/thrust_balance.rs), [thrust.rs](../../crates/app/projection/src/power/thrust.rs).
+
+## power.joint_drive — Joint drive time and life
+
+### What it answers
+
+How long does the drive of a Sun-tracking joint run in each mode, does the mode give it enough drive power, and does the drive last for the mission?
+
+<!-- flow -->
+| Inputs | Equations | Outputs | Checks |
+|---|---|---|---|
+| Joint, orbit, attitude law | Travel (17) | Turns per day | |
+| Drive rate limit, mode states | Drive time (18) | Drive time needed and written, mean drive power | `joint_drive_time` |
+| Mission duration, rated turns | Mission turns (19) | Turns over the mission, margin | `joint_life` |
+
+### How the drive power is written
+
+The drive is a part with states, like any other device. The part that has the `[joint]` carries the power of the state `driving` (and of `hold`, if holding the angle takes power), and each mode says what fraction of the time the drive runs:
+
+```toml
+# parts/SADA.toml: the part with [joint]; the paddle is mounted on it
+kind = "joint_drive"
+
+[attr]
+rated_revolutions = 30000
+
+[attr.power]
+hold    = { value = 0.5, unit = "W" }
+driving = { value = 4.0, unit = "W" }
+
+# modes/MISSION.toml
+[states]
+SADA = { state = "hold", duty = { driving = 0.1 } }
+```
+
+The built-in kind `joint_drive` has the states `off`, `hold` and `driving`. A project kind with a state named `driving` works in the same way. The mode loads, the energy balance and the heat of the thermal analyses then include the drive as they include every other part, at its time average, so this analysis adds no power of its own. The heat is released in the part that has the joint: give the drive a part of its own when its motor heats the body and not the paddle.
+
+### Inputs
+
+| Quantity | Symbol | Unit | Design data | Default |
+|---|---|---|---|---|
+| Joint | $\theta$ | rad | `[joint]` of a part, with the law of the configuration, else of the mode, else of the part | at least one part with a joint |
+| Drive rate limit | $\omega_{\max}$ | rad/s | `max_rate` of the `[joint]` | none: the drive time needed is not known |
+| Orbit and attitude law | — | — | As in `power.solar_sunlit`: one orbit per mode that has an attitude law | required |
+| Drive power | $P_\mathrm{drv}$ | W | `power.driving` of the part with the joint | none: no drive power is counted |
+| Drive time of a mode | $f$ | 1 | The state `driving` of the part in the mode (`state` or `duty`), with the `eclipse` override | 0 |
+| Rated turns | $N_\mathrm{rated}$ | 1 | `rated_revolutions` of the part | none: the life is not judged |
+| Mission duration | $T_\mathrm m$ | s | The requirement with `input = "mission_duration"` | none: no mission turns |
+| Mode of the mission | — | — | `analysis.power.base_mode` | the mode with the most turns per day |
+
+### Equations
+
+The joint angle $\theta_k$ at each sample comes from the same law and rate limit as the generation (equations 6a and 6c). The travel over the span $T$ is the sum of the magnitudes, so a back-and-forth motion counts both ways, and so does the return to the other end of the `range`:
+
+```math
+\Theta=\sum_k\left|\theta_k-\theta_{k-1}\right|,\qquad n=\frac{\Theta}{2\pi T}
+\tag{17}
+```
+
+Without a `range` the difference is wrapped into $[-\pi,\pi]$. The drive is taken to run at its rate limit while it moves, so the fraction of the time it needs is
+
+```math
+f_\mathrm{need}=\frac{\Theta}{\omega_{\max}T}
+\tag{18}
+```
+
+The written fraction $f$ is $f_\mathrm{sun}$ and $f_\mathrm{ecl}$ (the mode and its `eclipse` override) weighted by the sunlit fraction of the orbit, and the mean drive power is $f\,P_\mathrm{drv}$. Over the mission:
+
+```math
+N=n\,T_\mathrm m,\qquad m=\frac{N_\mathrm{rated}}{N}-1
+\tag{19}
+```
+
+### Outputs
+
+| Output | Unit | Meaning |
+|---|---|---|
+| `joints[].id`, `mode` | — | Joint, and the mode taken for the whole mission |
+| `joints[].revolutions_per_day`, `mission_revolutions` | 1 | $n$ per day in that mode, and $N$ |
+| `joints[].rated_revolutions`, `revolutions_margin` | 1 | $N_\mathrm{rated}$ and $m$ |
+| `by_mode[].mode`, `joint`, `revolutions_per_day` | 1 | $n$ per day of each mode and joint |
+| `by_mode[].drive_time_needed`, `drive_time_written` | 1 | $f_\mathrm{need}$ and $f$ |
+| `by_mode[].mean_drive_power` | W | $f\,P_\mathrm{drv}$ |
+
+A joint that is `fixed` in every mode is left out.
+
+### Checks and verdicts
+
+| Check | Margin | Violation | Warning |
+|---|---|---|---|
+| `joint_drive_time:<joint>` | — | — | A mode in which the joint turns gives `driving` less time than (18), or none at all |
+| `joint_life:<joint>` | $m$ | $m<0$ | $0\le m<0.25$, or a rating without a mission duration |
+
+`joint_drive_time` is an information when the part has no power for `driving` (it says that the drive is not counted) and when the joint has no `max_rate` (it says that the time cannot be compared). `joint_life` exists only with a rating.
+
+### Worked example
+
+A paddle on a nadir-pointing satellite in a 500 km orbit ($T=5677$ s) turns once per orbit about the orbit normal: $n=86400/5677=15.2$ turns per day, or 27 800 turns in five years. A drive rated for 30 000 turns has the margin $30000/27800-1=0.08$, a warning. With `max_rate` = 0.5 deg/s the drive needs $360/(0.5\times5677)=12.7\%$ of the time, so a mode that writes `driving = 0.1` gets a warning too.
+
+### Limits
+
+- The whole mission is spent in one mode, on the orbit of the case. Transitions between modes and between laws are not counted.
+- The drive power does not depend on the rate. A drive that moves slower than its limit and draws the same power runs longer than (18); write the longer time in the mode.
+- One orbit is sampled, at the date and beta angle of the case. The angle at each sample is exact for the law, and a motion that starts and reverses between two samples is not seen.
+- Heat and power are time averages, as for every duty. The pulse of a fast return is not in the time series.
+- The count of the part does not multiply the turns: each unit turns by the same angle.
+
+### Verification and source
+
+`joint_drive/tests.rs` compares the turns of a nadir-pointing satellite with one per orbit, with and without a `range`, the drive time at twice the mean motion with one half, the eclipse weighting, and the verdicts around the rating. Sources: [joint_drive.rs](../../crates/lib/analysis/src/power/joint_drive.rs), [checks.rs](../../crates/lib/analysis/src/power/joint_drive/checks.rs), [drive.rs](../../crates/app/projection/src/power/drive.rs).
 
 ## References
 

@@ -231,6 +231,7 @@ pub const ANALYSIS_IDS: &[&str] = &[
     "power.energy_balance",
     "power.sizing",
     "power.thrust_balance",
+    "power.joint_drive",
     "propulsion.maneuvers",
     "propulsion.dv_budget",
     "propulsion.propellant",

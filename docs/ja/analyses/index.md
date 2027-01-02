@@ -79,6 +79,7 @@ m = C/D-1
 | | `power.energy_balance` | T | 電池の充電状態とエネルギー収支（任意のモードごとの関節の則） |
 | | `power.sizing` | S | 必要なパネル面積と電池容量（任意のモードごとの関節の則） |
 | | `power.thrust_balance` | T | 噴射中の電池の収支。制限なしの部分噴射はデューティ平均 |
+| | `power.joint_drive` | S | 太陽を追う関節の、モードごとの回転数と駆動の時間、ミッションの総回転数と定格の比較 |
 | [推進](propulsion.md) | `propulsion.dv_budget` | S | Δv バジェット |
 | | `propulsion.launch_window` | S | 遷移の日付、コスト、出発時の軌道面の注記 |
 | | `propulsion.maneuvers` | S | 飛行順のマヌーバの結果と日付つきの出発の判定 |

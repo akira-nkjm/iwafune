@@ -25,6 +25,14 @@ label_en = "Peak"
 label    = "待機"
 label_en = "Standby"
 
+[state.hold]
+label    = "保持"
+label_en = "Hold"
+
+[state.driving]
+label    = "駆動"
+label_en = "Driving"
+
 [state.rx]
 label    = "受信"
 label_en = "RX"

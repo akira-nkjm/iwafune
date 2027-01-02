@@ -86,6 +86,10 @@ pub(super) const ALLOWED: &[(&str, &str)] = &[
         ANALYSIS_TEXT,
     ),
     (
+        "crates/lib/analysis/src/power/joint_drive.rs",
+        ANALYSIS_TEXT,
+    ),
+    (
         "crates/lib/analysis/src/power/thrust_balance.rs",
         ANALYSIS_TEXT,
     ),
