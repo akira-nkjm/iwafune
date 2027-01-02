@@ -274,10 +274,16 @@ fn target_text(law: JointLaw, track: Option<&String>, angle: Option<&String>) ->
     }
 }
 
+/// 可動範囲と、書かれていれば駆動の角速度の上限。
 fn range_text(ctx: &Ctx, j: &JointView) -> String {
-    j.range
+    let range = j
+        .range
         .clone()
-        .unwrap_or_else(|| t(ctx.lang, Text::JointFree).to_owned())
+        .unwrap_or_else(|| t(ctx.lang, Text::JointFree).to_owned());
+    match &j.max_rate {
+        Some(rate) => tr(ctx.lang, Text::JointRangeAndRate, &[&range, rate]),
+        None => range,
+    }
 }
 
 /// 可動範囲での重心と主慣性モーメントの範囲の表（ケースによらない）。

@@ -33,9 +33,9 @@ impl Motion {
         self.chain.is_empty()
     }
 
-    /// 太陽方向 `sun`（機体座標）での関節の姿勢（[`JointChain::at`]）。
-    pub(crate) fn at(&self, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
-        self.chain.at(sun, previous)
+    /// 時刻 `t_s` [s]、太陽方向 `sun`（機体座標）での関節の姿勢（[`JointChain::at`]）。
+    pub(crate) fn at(&self, t_s: f64, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
+        self.chain.at(t_s, sun, previous)
     }
 
     /// 外面の法線を関節の姿勢へ回す（[`JointChain::normal`]）。
@@ -51,10 +51,12 @@ impl Motion {
         shading: &LitSurfaces,
         poses: &[JointPose],
     ) -> Option<Rc<LitSurfaces>> {
-        let snapped = self.chain.compose(|i, _| {
-            let j = &self.chain.joints()[i];
-            shadow_angle(&j.law, j.range, poses[i].angle)
-        });
+        let snapped = self
+            .chain
+            .compose(poses.first().map_or(0.0, |p| p.t_s), |i, _| {
+                let j = &self.chain.joints()[i];
+                shadow_angle(&j.law, j.range, poses[i].angle)
+            });
         if snapped.iter().all(|p| p.angle == 0.0) {
             return None;
         }

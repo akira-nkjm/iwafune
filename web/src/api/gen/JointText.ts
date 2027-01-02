@@ -29,11 +29,15 @@ angle?: string | null,
  */
 range?: string | null, 
 /**
- * 則だけをこの形態で上書きする（`--configuration`。`axis`・`range`・`mode` とは同時に書けない）
+ * 駆動の角速度の上限（`"1 deg/s"`）。省略は制限なし（いつも追い付く）
+ */
+max_rate?: string | null, 
+/**
+ * 則だけをこの形態で上書きする（`--configuration`。`axis`・`range`・`max_rate`・`mode` とは同時に書けない）
  */
 configuration?: string | null, 
 /**
- * 則だけをこのモードで上書きする（`--mode`。`axis`・`range`・`configuration` とは同時に書けない）
+ * 則だけをこのモードで上書きする（`--mode`。`axis`・`range`・`max_rate`・`configuration` とは同時に書けない）
  */
 mode?: string | null, 
 /**

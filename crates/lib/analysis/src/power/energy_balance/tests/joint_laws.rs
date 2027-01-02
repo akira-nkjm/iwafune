@@ -29,6 +29,7 @@ fn driven(cases: Vec<EnergyBalanceCase>) -> EnergyBalanceInput {
             min: Qty::from_raw(-170f64.to_radians()),
             max: Qty::from_raw(170f64.to_radians()),
         }),
+        max_rate: None,
         panels: vec!["PZ".to_owned()],
         motion: None,
     });
