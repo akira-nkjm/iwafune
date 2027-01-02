@@ -8,6 +8,7 @@ import { screenRadius } from "@/kit/scene3d/screen-size";
 import type { ZoomRequest } from "@/kit/scene3d/ViewInput3D";
 import { useHex } from "@/lib/theme";
 import { paletteFor, type Tone } from "@/lib/tone";
+import { type Fit, fittedLayers } from "./fit";
 import { graticuleLines } from "./graticule";
 import type { SurfaceOverlay } from "./overlay-model";
 import { SurfaceFootprint, SurfaceStations } from "./SurfaceOverlays";
@@ -18,6 +19,8 @@ export interface PathLayer {
   index: number;
   tone: Tone;
   points: readonly Vec3[];
+  /** 時刻を動かす区間でないので、細く淡く描く */
+  muted: boolean;
   /** 軌道の上の蝕の区間（本影・半影） */
   eclipses: readonly EclipseLine<Vec3>[];
 }
@@ -26,6 +29,8 @@ export interface PathLayer {
 export interface NamedPoint {
   name: string;
   position: Vec3;
+  /** 時刻を動かす区間のものでない（`fit` が選んだフェーズのとき、収める範囲に入れない） */
+  muted?: boolean;
 }
 
 export interface ViewerSceneProps {
@@ -38,6 +43,10 @@ export interface ViewerSceneProps {
   satellite: { position: Vec3; tone: Tone } | null;
   /** 中心天体のまわりを回る天体の軌跡（回転座標系の輪。半径を 1 とした座標。場面の大きさには入れない） */
   rings?: readonly (readonly Vec3[])[];
+  /** 輪も全体を収める範囲に入れるか */
+  fitRings?: boolean;
+  /** 収める範囲: 時刻を動かす区間だけか、描く区間のすべてか */
+  fit?: Fit;
   /** 印（回転座標系・日心の図） */
   marks?: readonly NamedPoint[];
   /** 中心の天体の球の半径（場面の座標。既定は 1 = 中心天体の半径）と、色（あれば塗りつぶし。日心の図の太陽）・名前 */
@@ -78,6 +87,8 @@ export function ViewerScene({
   sun,
   satellite,
   rings = [],
+  fitRings = false,
+  fit = "all",
   marks = [],
   graticule = true,
   central = { radius: 1 },
@@ -101,6 +112,14 @@ export function ViewerScene({
     }),
     [size],
   );
+  const fitted = fittedLayers(layers, fit);
+  const pathLines = (l: PathLayer) => (
+    <PathLines key={l.index} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
+  );
+  const ringLines = rings.map((points, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
+    <Line key={i} points={points as Vec3[]} color={ui.ink4} lineWidth={1} dashed />
+  ));
   return (
     <SceneShell
       camera={camera}
@@ -120,10 +139,8 @@ export function ViewerScene({
             />
           </mesh>
           {sun && <SunArrow {...sun} length={size * SUN_ARROW_RATIO} />}
-          {rings.map((points, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
-            <Line key={i} points={points as Vec3[]} color={ui.ink4} lineWidth={1} dashed />
-          ))}
+          {!fitRings && ringLines}
+          {layers.filter((l) => !fitted.includes(l)).map(pathLines)}
           <Bodies bodies={farBodies} />
           <Bodies bodies={bodies} />
           {marks.map(({ name, position }, i) => (
@@ -172,7 +189,7 @@ export function ViewerScene({
           />
         ))}
       {central.name && <Name text={central.name} position={[0, 0, central.radius]} />}
-      <Anchors points={[...bodies, ...marks]} />
+      <Anchors points={[...bodies, ...marks.filter((mk) => fit === "all" || !mk.muted)]} />
       {sight && (
         <Line
           // 実線と破線は材質が違うので、切り替わるときに作り直す
@@ -185,9 +202,8 @@ export function ViewerScene({
           gapSize={size * 0.03}
         />
       )}
-      {layers.map((l) => (
-        <PathLines key={l.index} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
-      ))}
+      {fitRings && ringLines}
+      {fitted.map(pathLines)}
     </SceneShell>
   );
 }
@@ -264,6 +280,9 @@ function Name({ text, position }: { text: string; position: Vec3 }) {
   );
 }
 
+/** 時刻を動かす区間でない軌道の濃さ */
+const MUTED = 0.45;
+
 /** 区間の軌道の線と、蝕の区間の帯（本影は濃く、半影は淡く）。時刻が進んでも作り直さないよう memo にする */
 const PathLines = memo(function PathLines({
   layer,
@@ -286,11 +305,19 @@ const PathLines = memo(function PathLines({
           color={e.kind === "umbra" ? ink : ink3}
           lineWidth={e.kind === "umbra" ? 7 : 6}
           transparent
-          opacity={e.kind === "umbra" ? 0.55 : 0.3}
+          opacity={(e.kind === "umbra" ? 0.55 : 0.3) * (layer.muted ? MUTED : 1)}
           depthWrite={false}
         />
       ))}
-      <Line points={layer.points} color={color} lineWidth={2} />
+      <Line
+        // 透明の有無は材質を作るときに決まるので、切り替わるときに作り直す
+        key={layer.muted ? "muted" : "chosen"}
+        points={layer.points}
+        color={color}
+        lineWidth={layer.muted ? 1 : 2}
+        transparent={layer.muted}
+        opacity={layer.muted ? MUTED : 1}
+      />
     </>
   );
 });
