@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { OrbitView, OrbitViewRotatingFrame } from "@/api/types";
 import { localized, useT } from "@/i18n";
-import { Segmented } from "@/kit/selection/Segmented";
 import { EquiPlane } from "./EquiPlane";
+import { type Fit, fitKey, fittedLayers } from "./fit";
+import { reach } from "./heliocentric-model";
 import { LazySpaceView } from "./LazySpaceView";
 import {
   companionsNow,
@@ -15,39 +16,30 @@ import {
   rotatingPath,
   toPlane,
 } from "./rotating-model";
-import { eclipseAt, orbitLayers, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
+import { eclipseAt, isMuted, orbitLayers, phaseTone, scale3, type Vec3, vecAt } from "./view-model";
 
-/** 窓の決め方: 描く軌跡に合わせる、または原点のまわりを回る天体の輪も収める */
-type Fit = "paths" | "all";
-
-/**
- * 回転座標系の描画（x–y 平面か 3D）。座標・蝕・印・天体は API の値で、ここは描画に渡す形への並べ替えだけ。
- * 平面の初めの窓は軌跡に合わせ（軸は同じ縮尺）、輪（原点のまわりを回る天体）も収める切り替えを持つ。
- */
-export function RotatingDrawing({
-  view,
-  frame,
-  enabled,
-  current,
-  t,
-  dim,
-}: {
+interface DrawingProps {
   view: OrbitView;
   frame: OrbitViewRotatingFrame;
   enabled: readonly number[];
   current: number | null;
   t: number;
-  dim: PlaneDim;
-}) {
+  fit: Fit;
+  companion: boolean;
+  /** 図の右上の、視点の操作の帯の隣に置くもの */
+  tools?: ReactNode;
+}
+
+/**
+ * 回転座標系の描画（x–y 平面か 3D）。座標・蝕・印・天体は API の値で、ここは描画に渡す形への並べ替えだけ。
+ * 縮尺は `fit` のフェーズに合わせる（軸は同じ縮尺）。原点のまわりを回る天体の輪は `companion` のときだけ描き、図にも収める。
+ */
+export function RotatingDrawing({ dim, ...props }: DrawingProps & { dim: PlaneDim }) {
   const msg = useT().conditions.viewer;
   // 描く区間のどれもこの座標系に軌道が無いときは、空の図でなく理由を出す（時刻の操作だけが残らないように）
-  if (shownPaths(view, frame, enabled).length === 0)
+  if (shownPaths(props.view, props.frame, props.enabled).length === 0)
     return <p className="text-ink-3 text-xs">{msg.rotating.noPaths}</p>;
-  return dim === "plane" ? (
-    <Plane view={view} frame={frame} enabled={enabled} current={current} t={t} />
-  ) : (
-    <Space view={view} frame={frame} enabled={enabled} current={current} t={t} />
-  );
+  return dim === "plane" ? <Plane {...props} /> : <Space {...props} />;
 }
 
 /** 描く区間の回転座標系の軌道（描く区間のうち、この座標系にあるもの） */
@@ -58,35 +50,22 @@ function shownPaths(view: OrbitView, frame: OrbitViewRotatingFrame, enabled: rea
   });
 }
 
-function Plane({
-  view,
-  frame,
-  enabled,
-  current,
-  t,
-}: {
-  view: OrbitView;
-  frame: OrbitViewRotatingFrame;
-  enabled: readonly number[];
-  current: number | null;
-  t: number;
-}) {
+function Plane({ view, frame, enabled, current, t, fit, companion, tools }: DrawingProps) {
   const m = useT().conditions.viewer;
-  const [fit, setFit] = useState<Fit>("paths");
   const origin = originOf(frame);
   const partner = partnerOf(frame);
   const rings = useMemo(
-    () => companionsOf(frame).map((b) => toPlane(b.path?.position_m ?? [])),
-    [frame],
+    () => (companion ? companionsOf(frame).map((b) => toPlane(b.path?.position_m ?? [])) : []),
+    [frame, companion],
   );
   const layers = useMemo(
-    () => orbitLayers(shownPaths(view, frame, enabled), view.eclipses, toPlane),
-    [view, frame, enabled],
+    () => orbitLayers(shownPaths(view, frame, enabled), view.eclipses, toPlane, current),
+    [view, frame, enabled, current],
   );
   const bounds = useMemo(
     () =>
       planeBounds(
-        [...layers.flatMap((l) => l.points), ...(fit === "all" ? rings.flat() : [])],
+        [...fittedLayers(layers, fit).flatMap((l) => l.points), ...rings.flat()],
         origin?.radius.si ?? 0,
       ),
     [layers, rings, fit, origin],
@@ -112,93 +91,67 @@ function Plane({
   const where = current === null ? null : partnerAtPhase(view, frame, current, t);
   const companions = current === null ? [] : companionsNow(frame, current, t);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {rings.length > 0 && (
-        <Segmented
-          size="sm"
-          className="self-start"
-          label={m.rotating.fit}
-          value={fit}
-          options={[
-            { value: "paths", label: m.rotating.fitPaths },
-            { value: "all", label: m.rotating.fitRings },
-          ]}
-          onChange={setFit}
-        />
-      )}
-      <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
-        <EquiPlane
-          testPrefix="rotating"
-          label={m.rotating.plane}
-          axes={{ x: m.rotating.axisX, y: m.rotating.axisY }}
-          layers={layers}
-          rings={rings}
-          marks={marks}
-          origin={{
-            name: origin ? localized(origin.name.label, origin.name.label_en) : "",
-            radius: origin?.radius.si ?? 0,
-          }}
-          partner={
-            partner
-              ? {
-                  name: localized(partner.name.label, partner.name.label_en),
-                  point: where ? [where[0], where[1]] : null,
-                }
-              : null
-          }
-          bodies={companions.map(({ body, at: p }) => ({
-            key: body.body,
-            name: localized(body.name.label, body.name.label_en),
-            point: [p[0], p[1]],
-          }))}
-          satellite={
-            at && current !== null ? { point: [at[0], at[1]], tone: phaseTone(current) } : null
-          }
-          bounds={bounds}
-        />
-      </div>
+    <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
+      <EquiPlane
+        testPrefix="rotating"
+        label={m.rotating.plane}
+        axes={{ x: m.rotating.axisX, y: m.rotating.axisY }}
+        layers={layers}
+        rings={rings}
+        marks={marks}
+        origin={{
+          name: origin ? localized(origin.name.label, origin.name.label_en) : "",
+          radius: origin?.radius.si ?? 0,
+        }}
+        partner={
+          partner
+            ? {
+                name: localized(partner.name.label, partner.name.label_en),
+                point: where ? [where[0], where[1]] : null,
+              }
+            : null
+        }
+        bodies={companions.map(({ body, at: p }) => ({
+          key: body.body,
+          name: localized(body.name.label, body.name.label_en),
+          point: [p[0], p[1]],
+        }))}
+        satellite={
+          at && current !== null ? { point: [at[0], at[1]], tone: phaseTone(current) } : null
+        }
+        bounds={bounds}
+        tools={tools}
+      />
     </div>
   );
 }
 
-function Space({
-  view,
-  frame,
-  enabled,
-  current,
-  t,
-}: {
-  view: OrbitView;
-  frame: OrbitViewRotatingFrame;
-  enabled: readonly number[];
-  current: number | null;
-  t: number;
-}) {
+function Space({ view, frame, enabled, current, t, fit, companion, tools }: DrawingProps) {
   const m = useT().conditions.viewer;
   const origin = originOf(frame);
   const radius = origin?.radius.si ?? 0;
   const k = radius > 0 ? 1 / radius : 1;
   const paths = useMemo(() => shownPaths(view, frame, enabled), [view, frame, enabled]);
   const layers = useMemo(
-    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k)),
-    [paths, view.eclipses, k],
+    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k), current),
+    [paths, view.eclipses, k, current],
   );
-  const extent = useMemo(() => {
-    let max = radius;
-    for (const { path } of paths) {
-      for (const p of path.position_m) max = Math.max(max, Math.hypot(p[0], p[1], p[2]));
-    }
-    return radius > 0 ? max / radius : 1;
-  }, [paths, radius]);
   const rings = useMemo(
-    () => companionsOf(frame).map((b) => scale3((b.path?.position_m ?? []) as Vec3[], k)),
-    [frame, k],
+    () =>
+      companion
+        ? companionsOf(frame).map((b) => scale3((b.path?.position_m ?? []) as Vec3[], k))
+        : [],
+    [frame, k, companion],
+  );
+  const extent = useMemo(
+    () => Math.max(1, ...[...fittedLayers(layers, fit).map((l) => l.points), ...rings].map(reach)),
+    [layers, fit, rings],
   );
   const one = (p: Vec3) => scale3([p], k)[0] ?? p;
   const marks = frame.marks.flatMap((mk) => {
     const e = view.events[mk.event];
     return e?.phase != null && enabled.includes(e.phase)
-      ? [{ name: e.name, position: one(mk.position_m) }]
+      ? [{ name: e.name, position: one(mk.position_m), muted: isMuted(e.phase, current) }]
       : [];
   });
   const companions = current === null ? [] : companionsNow(frame, current, t);
@@ -218,6 +171,10 @@ function Space({
         extent={extent}
         graticule={false}
         rings={rings}
+        fitRings
+        fit={fit}
+        fitKey={`${fitKey(fit, current, enabled)}${companion ? "+rings" : ""}`}
+        tools={tools}
         marks={marks}
         central={{
           radius: 1,
