@@ -68,6 +68,7 @@ pub(super) fn balance_input(
             .clone()
             .or_else(|| input.sequence.first().map(|s| s.mode.clone())),
         mode_attitudes: input.mode_laws.clone(),
+        mode_joint_laws: input.mode_joint_laws.clone(),
     })
 }
 

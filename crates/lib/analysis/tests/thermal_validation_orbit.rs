@@ -52,6 +52,7 @@ fn steady_matches_the_fourth_power_mean_of_the_periodic_transient() {
             },
             loads: vec![],
             mode_loads: None,
+            joint_laws: Default::default(),
         };
         let steady = ThermalSteady::run(&ThermalSteadyInput {
             network: net(),

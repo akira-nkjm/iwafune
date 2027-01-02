@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { FindingRow } from "@/analysis/GeometryFindings";
 import { findingKey, findingStates, geometryFindings } from "@/analysis/geometry-findings";
-import { usePlaceBody } from "@/api/ops";
+import { useAfterPartsReload, usePlaceBody } from "@/api/ops";
 import type { AnalysisRunResult, DesignView } from "@/api/types";
 import { PlacementSection } from "@/features/components/detail/PlacementSection";
 import { useT } from "@/i18n";
@@ -22,6 +22,7 @@ import { findingHex } from "@/lib/tone";
 import { HelperToggles } from "./HelperToggles";
 import { LayoutBrowser } from "./LayoutBrowser";
 import { Scene3D, type SceneEdit, type TransformMode } from "./Scene3D";
+import { ShapeNotices } from "./ShapeNotices";
 import {
   axesOf,
   boxesOf,
@@ -31,6 +32,7 @@ import {
   type SunArrow,
   type V3,
 } from "./scene";
+import { useShapeFiles } from "./use-shape-files";
 import {
   DEFAULT_SCENE_HELPERS,
   type FocusRequest,
@@ -103,6 +105,7 @@ function PlacementLayout3D({
 }: PlacementProps) {
   const L = useT().systems.layout3d;
   const place = usePlaceBody();
+  const afterReload = useAfterPartsReload();
   const [mode, setMode] = useState<TransformMode>("translate");
   const [snap, setSnap] = useState<string>(DEFAULT_SNAP.value);
   const step = (SNAPS.find((s) => s.value === snap) ?? DEFAULT_SNAP).step;
@@ -141,7 +144,7 @@ function PlacementLayout3D({
               mode,
               snap: step,
               scope: configuration ?? "",
-              onPlace: (id, p, q, onFailed) =>
+              onPlace: (id, p, q, onFailed, onSaved) =>
                 // 機体座標のまま送る。取付点に対する相対への換算はサーバー（POST /parts/{id}/place_body）
                 // 失敗の復元は要求ごとの Promise で受ける（`mutate` の呼び出しごとの `onError` は、次の保存で前の要求から外れる）。
                 // エラーの表示（toast など）は mutation 側の `onError` が行うので、ここでは握りつぶすだけ
@@ -153,7 +156,8 @@ function PlacementLayout3D({
                     orientation: { w: q[0], x: q[1], y: q[2], z: q[3] },
                     summary: L.moved(id),
                   })
-                  .catch(onFailed),
+                  // 読み直しに失敗したときは古い姿勢が残っているので、読めてから知らせる
+                  .then(() => afterReload(configuration ?? null, onSaved), onFailed),
             }
           : undefined
       }
@@ -246,6 +250,7 @@ function Layout3DFrame({
   );
   const placed = useMemo(() => new Set(boxes.map((b) => b.id)), [boxes]);
   const cones = useMemo(() => conesOf(design), [design]);
+  const shapeFiles = useShapeFiles(design);
   const shown = boxes.filter((b) => !hidden.has(b.id));
   // ツリーで押した部品は選び、視点を寄せる（3D で押したときは選ぶだけ）
   const pick = (id: string) => {
@@ -275,7 +280,12 @@ function Layout3DFrame({
             {L.axes}
           </Switch>
           {/* 視野・原点の軸・格子・隅の軸の出し入れは、配置でも熱画像でも使える */}
-          <HelperToggles value={helpers} onChange={setHelpers} hasSun={Boolean(sun)} />
+          <HelperToggles
+            value={helpers}
+            onChange={setHelpers}
+            hasSun={Boolean(sun)}
+            hasShapes={shapeFiles.any}
+          />
           {fill && (
             <label
               htmlFor={opacityId}
@@ -302,6 +312,7 @@ function Layout3DFrame({
           {tools}
         </div>
       </div>
+      <ShapeNotices notices={shapeFiles.notices} />
       {findings && showFindings && (
         <div className="max-h-32 shrink-0 overflow-y-auto border-line border-b px-4 py-2 text-xs">
           {findingList.length === 0 ? (
@@ -360,6 +371,7 @@ function Layout3DFrame({
               zoom={zoom}
               roll={roll}
               cones={cones}
+              shapes={shapeFiles.shapes}
               sun={helpers.sun ? (sun ?? null) : null}
             />
           )}

@@ -13,7 +13,7 @@ import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
 import { type PlaneDim, partnerOf, rotatingFramesOf, type ViewMode } from "./rotating-model";
 import { TimeControl } from "./TimeControl";
-import { usePlayback, useSampled } from "./use-playback";
+import { sliderStep, usePlayback, useSampled } from "./use-playback";
 import { Drawing, HelioControls, modeLabel, RotatingControls } from "./ViewerDrawing";
 import { ViewerLegend, ViewerReadout } from "./ViewerInfo";
 import {
@@ -67,6 +67,7 @@ export interface ViewerInitial {
 
 /**
  * 1 つの中心天体のフレームのビューワー: フェーズの一覧（描く・時刻を動かす区間）・3D / 地上軌跡の切り替え・描画・時刻の操作・読み出し。
+ * 幅があるときは置き場所の高さに収め、一覧と読み出しだけがそれぞれの中でスクロールする（図と時刻の操作はいつも見える）。
  * 状態（描くフェーズ・時刻を動かす区間・見方・時刻）はここが持ち、描画は `ViewerScene`（3D）と `GroundTrackMap`（2D）。
  */
 export function FrameViewer({
@@ -137,11 +138,18 @@ export function FrameViewer({
     stationReadout.length > 0 && (shown === "space" || shown === "ground_track");
   const span = spanOf(phase);
   const t = Math.min(time, span);
-  const play = usePlayback({ t, setT: setTime, span, repeats: phase?.path?.repeats ?? false });
-  const { setPlaying } = play;
+  const revolution = phase?.path?.revolution_s ?? null;
+  const play = usePlayback({
+    t,
+    setT: setTime,
+    span,
+    repeats: phase?.path?.repeats ?? false,
+    revolution,
+  });
+  const { setPlaying, setRate } = play;
   const readoutT = useSampled(t, READOUT_MS, play.playing);
 
-  /** 時刻を動かす区間が変わったら、時刻を先頭に戻して止める */
+  /** 時刻を動かす区間が変わったら、時刻を先頭に戻して止め、速さをその区間の初めの値に戻す */
   const changePhase = useCallback(
     (next: number[], pick: number | null, before: number | null) => {
       setEnabled(next);
@@ -149,17 +157,18 @@ export function FrameViewer({
       if (currentPhase(next, pick) !== before) {
         setTime(0);
         setPlaying(false);
+        setRate(null);
       }
     },
-    [setPlaying],
+    [setPlaying, setRate],
   );
   const toggle = (i: number) => changePhase(togglePhase(enabled, i, viewable), selected, current);
   const pick = (i: number) =>
     changePhase(enabled.includes(i) ? enabled : togglePhase(enabled, i, viewable), i, current);
 
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-      <aside className="min-w-0 space-y-3">
+    <div className="grid min-w-0 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <aside className="min-w-0 space-y-3 lg:overflow-y-auto">
         {frames.length > 1 && (
           <Segmented
             size="sm"
@@ -185,112 +194,121 @@ export function FrameViewer({
         />
         <UndatedManeuvers view={view} />
       </aside>
-      <section className="flex min-w-0 flex-col gap-3">
-        {modes.length > 1 && (
-          <Segmented
-            size="sm"
-            label={m.views}
-            value={shown ?? null}
-            options={modes.map((v) => ({
-              value: v,
-              label: modeLabel(v, m),
-            }))}
-            onChange={setMode}
-          />
-        )}
-        {shown === "rotating" && rotatingFrame && (
-          <RotatingControls
-            view={view}
-            indices={rotating}
-            selected={rotatingIndex}
-            onPick={setRotatingPick}
-            dim={planeDim}
-            onDim={setPlaneDim}
-          />
-        )}
-        {shown === "heliocentric" && <HelioControls dim={planeDim} onDim={setPlaneDim} />}
-        {showOverlayControls && (
-          <div className="flex flex-wrap gap-4">
-            <Switch
-              value={showStations}
-              onChange={setShowStations}
-              aria-label={m.overlays.stations}
-            >
-              {m.overlays.stations}
-            </Switch>
-            {phase?.earth_overlay?.footprints.length ? (
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+          {modes.length > 1 && (
+            <Segmented
+              size="sm"
+              label={m.views}
+              value={shown ?? null}
+              options={modes.map((v) => ({
+                value: v,
+                label: modeLabel(v, m),
+              }))}
+              onChange={setMode}
+            />
+          )}
+          {shown === "rotating" && rotatingFrame && (
+            <RotatingControls
+              view={view}
+              indices={rotating}
+              selected={rotatingIndex}
+              onPick={setRotatingPick}
+              dim={planeDim}
+              onDim={setPlaneDim}
+            />
+          )}
+          {shown === "heliocentric" && <HelioControls dim={planeDim} onDim={setPlaneDim} />}
+          {showOverlayControls && (
+            <div className="flex flex-wrap gap-4">
               <Switch
-                value={showFootprint}
-                onChange={setShowFootprint}
-                aria-label={m.overlays.footprint}
+                value={showStations}
+                onChange={setShowStations}
+                aria-label={m.overlays.stations}
               >
-                {m.overlays.footprint}
+                {m.overlays.stations}
               </Switch>
-            ) : null}
-          </div>
-        )}
-        <Drawing
-          view={view}
-          frame={frame}
-          mode={shown}
-          enabled={enabled}
-          current={current}
-          t={t}
-          radius={radius}
-          rotating={rotatingFrame}
-          planeDim={planeDim}
-          overlays={{ stations: showStations, footprint: showFootprint }}
-        />
+              {phase?.earth_overlay?.footprints.length ? (
+                <Switch
+                  value={showFootprint}
+                  onChange={setShowFootprint}
+                  aria-label={m.overlays.footprint}
+                >
+                  {m.overlays.footprint}
+                </Switch>
+              ) : null}
+            </div>
+          )}
+        </div>
+        {/* 図は残りの高さをすべて使う（幅が狭くてページをスクロールさせるときは、窓の高さの割合） */}
+        <div className="flex h-[60vh] min-h-[160px] flex-col lg:h-auto lg:flex-1">
+          <Drawing
+            view={view}
+            frame={frame}
+            mode={shown}
+            enabled={enabled}
+            current={current}
+            t={t}
+            radius={radius}
+            rotating={rotatingFrame}
+            planeDim={planeDim}
+            overlays={{ stations: showStations, footprint: showFootprint }}
+          />
+        </div>
         <TimeControl
           t={t}
           span={span}
+          step={sliderStep(span, revolution)}
           onChange={setTime}
           playing={play.playing}
           onPlaying={play.setPlaying}
-          speed={play.speed}
-          onSpeed={play.setSpeed}
+          rate={play.rate}
+          onRate={play.setRate}
         />
-        {phase && current !== null ? (
-          <>
-            <ViewerReadout
-              title={phaseTitle(phase, m.phases)}
-              phase={phase}
-              stations={stationReadout}
-              t={readoutT}
-              eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
-            />
-            {phase.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
-          </>
-        ) : (
-          <p className="text-ink-3 text-xs">{m.time.none}</p>
-        )}
-        {enabled.map((i) => {
-          const p = view.phases[i];
-          return p?.path?.coarse_turn ? (
-            <p key={i} className="text-ink-3 text-xs" data-testid="viewer-coarse">
-              {m.coarse(phaseTitle(p, m.phases), p.path.coarse_turn.display)}
-            </p>
-          ) : null;
-        })}
-        <ViewerLegend
-          track={shown === "ground_track"}
-          helio={shown === "heliocentric"}
-          stations={showOverlayControls && showStations ? stationReadout : []}
-          footprint={showOverlayControls && showFootprint}
-          partner={shown === "rotating" && rotatingFrame ? partnerName(rotatingFrame) : undefined}
-        />
-        {shown === "rotating" && rotatingFrame ? (
-          <RotatingNotes
-            frame={rotatingFrame}
-            enabled={enabled}
-            phaseName={(i) => {
-              const p = view.phases[i];
-              return p ? phaseTitle(p, m.phases) : m.phases;
-            }}
+        {/* 再生中に行の数が変わっても図の大きさが変わらないよう、高さを決めてこの中だけをスクロールする */}
+        <div className="shrink-0 space-y-2 lg:h-32 lg:overflow-y-auto">
+          {phase && current !== null ? (
+            <>
+              <ViewerReadout
+                title={phaseTitle(phase, m.phases)}
+                phase={phase}
+                stations={stationReadout}
+                t={readoutT}
+                eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
+              />
+              {phase.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
+            </>
+          ) : (
+            <p className="text-ink-3 text-xs">{m.time.none}</p>
+          )}
+          {enabled.map((i) => {
+            const p = view.phases[i];
+            return p?.path?.coarse_turn ? (
+              <p key={i} className="text-ink-3 text-xs" data-testid="viewer-coarse">
+                {m.coarse(phaseTitle(p, m.phases), p.path.coarse_turn.display)}
+              </p>
+            ) : null;
+          })}
+          <ViewerLegend
+            track={shown === "ground_track"}
+            helio={shown === "heliocentric"}
+            stations={showOverlayControls && showStations ? stationReadout : []}
+            footprint={showOverlayControls && showFootprint}
+            partner={shown === "rotating" && rotatingFrame ? partnerName(rotatingFrame) : undefined}
           />
-        ) : (
-          <p className="text-ink-3 text-xs">{caption(shown, m, frame.central === "earth")}</p>
-        )}
+          {shown === "rotating" && rotatingFrame ? (
+            <RotatingNotes
+              frame={rotatingFrame}
+              enabled={enabled}
+              phaseName={(i) => {
+                const p = view.phases[i];
+                return p ? phaseTitle(p, m.phases) : m.phases;
+              }}
+            />
+          ) : (
+            <p className="text-ink-3 text-xs">{caption(shown, m, frame.central === "earth")}</p>
+          )}
+        </div>
       </section>
     </div>
   );

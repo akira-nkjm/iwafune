@@ -106,6 +106,10 @@ export const componentsJa = {
       range: "可動範囲",
       rangeHint: "min .. max に単位を付ける。例: -180 .. 180 deg。空は制限なし",
       rangeNone: "制限なし",
+      maxRate: "駆動の角速度の上限",
+      maxRateHint: "最も速く回る角速度を単位つきで。例: 1 deg/s。空は制限なし",
+      inConfiguration: (id: string) => `形態 ${id} での則`,
+      inMode: (id: string) => `モード ${id} での則`,
       description:
         "書かれた姿勢の上に重ねる 1 軸の回転です。軸と向ける方向は部品自身の座標系で書きます。",
       addTitle: (part: string) => `${part} に関節を足す`,
@@ -115,7 +119,8 @@ export const componentsJa = {
       addSummary: (part: string) => `${part} に関節を足す`,
       editSummary: (part: string) => `${part} の関節を変更`,
       removeTitle: (part: string) => `${part} の関節を外す`,
-      removeDescription: "部品は書かれた姿勢のままになり、ファイルから [joint] の表が消えます。",
+      removeDescription:
+        "部品は書かれた姿勢のままになり、ファイルから [joint] の表が消えます。形態やモードに書いたこの関節の則も消えます。",
       removeConfirm: "外す",
       removeSummary: (part: string) => `${part} の関節を外す`,
     },

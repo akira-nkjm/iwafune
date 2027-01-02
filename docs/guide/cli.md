@@ -331,7 +331,8 @@ The other collections of records are written the same way: `<COLLECTION>.<ID>.<f
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | Set the mount target and the relative position and attitude. `--body-pos` and `--body-rot` use vehicle coordinates; with `--on` too (`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`) the part is re-mounted first and the position is read with the new mount, the same files as `--on` followed by `--body-pos` as two commands (the old position and attitude are dropped, as with `--on` alone). `--configuration <ID>` writes the pose of a configuration. `--point` needs `--on` (the point belongs to the mount target); it is refused when given alone, except with `--configuration`, which keeps the mount |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | Replace `[mount.load]` on an existing mount. Use `--rm` to clear it and `fune part show` to inspect it. Set launch interface allowables with `fune catalog set` |
 | `fune part point <PART> <POINT> --position "…"` | Add or remove (`--rm`) a mount point on a part |
-| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | Give a part a one-axis joint (a rotation over its written pose, such as a solar paddle drive) or replace it; `--rm` removes it. `--law` is `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`). Power uses the joint for incidence and shadows. Mass properties use the angle of a `fixed` joint and report the range over the travel of a tracking one, and the attitude analyses take the worst case over that range (`docs/model.md` §7.12). `fune part show` lists it |
+| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"] [--max-rate "0.5 deg/s"]` | Give a part a one-axis joint (a rotation over its written pose, such as a solar paddle drive) or replace it; `--rm` removes it. `--law` is `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`). `--max-rate` limits how fast a tracking joint turns; `power.orbit_generation` then reports the share of time it cannot keep up and the generation lost (`joint_rate`). Power uses the joint for incidence and shadows. Mass properties use the angle of a `fixed` joint and report the range over the travel of a tracking one, and the attitude analyses take the worst case over that range (`docs/model.md` §7.12). `fune part show` lists it |
+| `fune part joint <PART> --mode <ID> --law fixed --angle "0 deg"` | Replace the law of the part's joint in one mode, or with `--configuration <ID>` in one configuration (which wins over the mode); `--rm` removes only the law written there, and the law in effect is then the configuration's, else the mode's, else the part's own. The axis, the range and the drive rate limit stay those of the part |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | Add a catalog item. The ID has an origin: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | Write an attribute or a field: `mass`, `power.on`, `label`, `manufacturer`, `maturity`. `<ITEM>` may omit the catalog name (the first local catalog is meant); a `<PATH>` that names its item (`local/rw_10mNms.mass`) is accepted when that item is the same one, with or without the catalog name on `<ITEM>` |
 | `fune catalog unset`, `rm`, `rename`, `mv` | Remove a value, remove an item (refused while a part uses it), rename it, or move it to another directory of the catalog |
@@ -680,6 +681,8 @@ These commands are used less often. Each edit takes `--dry-run`.
 
 **Nets** are electrical connections. A net has a kind (`power`, `data` or `rf`) and optional fields such as the rail voltage:
 
+`--regulated false` marks an output that passes an unregulated voltage through although it has a nominal rail, and `--note "<text>"` adds remarks. Both appear in the power channel table of `fune report export`.
+
 For a negative rail voltage, use `--rail "-5 V"`. In `net add`, `net replace` and `net set`, whitespace around `--source` and `--master` port references is ignored.
 
 ```console
@@ -917,7 +920,7 @@ Options:
 |---|---|
 | `--out <DIR>` | Output directory. Default: `exports/report` under the project root |
 | `--case <ID>` | An analysis case to export the case-dependent items for. Repeat it for several. Without it, the default case of the analyses is used once |
-| `--item <NAME>` | An item to export: `mass`, `mode-power`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`. Repeat it for several. Without it, every item (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `joints` only when the design has a part with a joint) |
+| `--item <NAME>` | An item to export: `mass`, `mode-power`, `power-channels`, `link-budget`, `thermal-result`, `thermal-history`, `power-history`, `orbit`, `ground-track`, `joints`. Repeat it for several. Without it, every item (`ground-track` only when a phase (or the design orbit, when there are no phases) goes around the Earth or the Moon, or when no orbit can be built, `power-channels` only when a part feeds a power net or is a PCDU with a free power port, `joints` only when the design has a part with a joint) |
 | `--lang <ja\|en>` | Language of headings, captions and notes. Default: `en` |
 
 ```console
@@ -946,6 +949,18 @@ $ fune geometry export --out exports/geometry.json
 | `--configuration <ID>` | Place the parts as in this configuration. Without it, the parts' own poses |
 
 The format is provisional and is described in [Geometry export](../geometry.md).
+
+## Show a part's real shape
+
+Put a GLB file in the design's `shapes/` directory and name it in the part. The Layout page then draws it instead of the box:
+
+```bash
+fune geometry shape stt.glb                                 # check shapes/stt.glb
+fune set STT.shape_file stt.glb
+fune set STT.shape_file_rotation "0 0 90 deg"               # only if its axes differ from the part's
+```
+
+The analyses do not use the file. The rules are in [Shape file](../model.md).
 
 ## Data sets
 
@@ -1146,6 +1161,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune budget mass\|power\|data` | Budgets (`--case`, `--ops`) |
 | `fune report export` | Report tables and figures for a Typst design document (`--out`, `--case`, `--item`, `--lang`) |
 | `fune geometry export` | Geometry of the parts as JSON for external tools (`--out`, `--configuration`) |
+| `fune geometry shape <FILE>` | Check a shape file in `shapes/`, or copy it out (`--out`) |
 | `fune data status\|fetch\|space-weather` | External data (ephemeris, space weather, radiation data) |
 | `fune self-update` | Replace this binary with the latest release (`--check`, `--version`) |
 | `fune skill show\|install` | Show or install the instructions that teach an AI agent to use `fune` |

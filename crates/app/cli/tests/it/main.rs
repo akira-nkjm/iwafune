@@ -57,6 +57,7 @@ mod parity_renames;
 mod parity_report;
 mod parity_requirement;
 mod parity_root_pose;
+mod parity_shape_file;
 mod parity_source_dirs;
 mod parity_sun_distance;
 mod parity_table_import;

@@ -14,6 +14,7 @@
 //! | `revision` | 追跡ファイルのハッシュ（楽観ロック用） |
 //! | `tool_folder` | 追加の解析のフォルダ（`tools/<ID>/`）を新しく作る |
 //! | `lock` | プロセス間の書き込みロック |
+//! | `shapes` | 部品の形状ファイル（`shapes/`。バイナリ）の読み込み。リンクをたどらず、上限を超えて読まない |
 //! | `journal` | 編集の履歴（`.fune/history.jsonl`。追記専用の JSON Lines で、変えたファイルの前後の中身と、取り消しの位置。保存・圧縮・上限だけで、適用は fune-ops） |
 //!
 //! 検証はしない（`fune_model::check`）。読み込みで見つかった構文・形の誤りは `Design::load_diagnostics` に残す。
@@ -29,6 +30,7 @@ pub mod lock;
 pub mod project;
 pub mod read;
 pub mod revision;
+pub mod shapes;
 pub mod tool_folder;
 pub mod write;
 

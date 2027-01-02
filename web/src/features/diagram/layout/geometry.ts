@@ -112,5 +112,5 @@ export function anchorOf(p: Pt, side: Side): Pt {
   }[side];
 }
 
-/** ジャンクションの線がつながる点（JunctionNode のハンドルは丸全体で、向きは右。左上からの相対） */
-export const JUNCTION_ANCHOR: Pt = { x: JUNCTION, y: JUNCTION / 2 };
+/** ジャンクションの線がつながる点（JunctionNode の中心。左上からの相対） */
+export const JUNCTION_ANCHOR: Pt = { x: JUNCTION / 2, y: JUNCTION / 2 };

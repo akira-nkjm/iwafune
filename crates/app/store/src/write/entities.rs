@@ -2,6 +2,7 @@
 
 use super::Edits;
 use super::doc::{self, set_opt, string, strings, table_mut};
+use super::joint::{OVERRIDE_FILE_SECTIONS, override_table};
 use crate::codec::{encode_quaternion, encode_vector, float, push_from};
 use crate::error::StoreError;
 use crate::profile as format;
@@ -85,6 +86,14 @@ pub fn new_mode_text(mode: &Mode) -> String {
         }
         doc.insert(section, Item::Table(table));
     }
+    if !mode.joint.is_empty() {
+        let mut table = Table::new();
+        table.set_implicit(true);
+        for (part, over) in &mode.joint {
+            table.insert(part.as_str(), Item::Table(override_table(over)));
+        }
+        doc.insert("joint", Item::Table(table));
+    }
     format::finish(doc)
 }
 
@@ -108,7 +117,7 @@ pub fn set_mode_row(
         if eclipse {
             doc::drop_if_empty(doc, &[section]);
         }
-        doc::order_tables(doc, &["states", "eclipse"]);
+        doc::order_tables(doc, OVERRIDE_FILE_SECTIONS);
         Ok(())
     })
 }
@@ -122,7 +131,8 @@ fn port(p: &PortRef) -> Item {
 fn net_field_item(field: &NetField) -> Option<Item> {
     match field {
         NetField::Kind(k) => Some(string(k.as_str())),
-        NetField::Label(v) | NetField::Protocol(v) => v.as_deref().map(string),
+        NetField::Label(v) | NetField::Protocol(v) | NetField::Note(v) => v.as_deref().map(string),
+        NetField::Regulated(b) => b.map(toml_edit::value),
         NetField::Source(p) | NetField::Master(p) => p.as_ref().map(port),
         NetField::Rail(q) | NetField::Limit(q) | NetField::Bitrate(q) => q.as_ref().map(quantity),
     }
@@ -381,7 +391,7 @@ pub fn set_mode_duration(
 ) -> Result<(), StoreError> {
     edits.edit(file, |doc| {
         set_opt(doc.as_table_mut(), "max_duration", duration.map(quantity));
-        doc::order_tables(doc, &["states", "eclipse"]);
+        doc::order_tables(doc, OVERRIDE_FILE_SECTIONS);
         Ok(())
     })
 }
