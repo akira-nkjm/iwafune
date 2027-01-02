@@ -72,3 +72,5 @@ mod parity_window;
 mod review_cli;
 mod route_table;
 mod snapshots_cli;
+#[cfg(unix)]
+mod tools;

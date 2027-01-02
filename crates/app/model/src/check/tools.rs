@@ -5,6 +5,7 @@ use crate::design::setting_dims::{ANY, TYPED, UNTYPED};
 use crate::design::{ComputedValue, EntityKey, PUBLISHED_VALUES, SettingEntry, Tool, ToolInput};
 use crate::id::{duplicates, validate_entity_id, validate_local_name};
 use crate::path::{ParamPath, SettingPath, parse};
+use crate::value::ValueType;
 use crate::value::units::{expect_dimension, parse_dimension_name};
 
 /// Python の予約語（入力の名前は関数の引数の名前になる）。
@@ -146,6 +147,12 @@ fn check_attribute(ctx: &Ctx, part: &str, attr: &str, state: Option<&str>) -> Re
             format!("Attribute `{attr}` is not defined"),
         ));
     };
+    if def.value_type == ValueType::Nozzles {
+        return Err((
+            "tool.input",
+            format!("`{attr}` is a list of nozzles, which cannot be passed as one value"),
+        ));
+    }
     if let Err(names) = def.quantity_name() {
         return Err((
             "tool.dimension",

@@ -2428,7 +2428,7 @@ time,x,y,z,vx,vy,vz
 
 ### 7.14 tools/: 自分で書いた解析
 
-自分で書いた計算は、フォルダ `tools/<ID>/` に、コードと設定ファイル `tool.toml` を入れて置きます。**現時点では、設定ファイルを読んで検査するだけで、コードはまだ動かしません**（#787）。コードが入力を受け取り結果を返す形式は、[tool-protocol.md](tool-protocol.md) にあります。
+自分で書いた計算は、フォルダ `tools/<ID>/` に、コードと設定ファイル `tool.toml` を入れて置きます。コードを許可してから、`fune analyze tools.<ID>` で動かします。コードが入力を受け取り結果を返す形式は、[tool-protocol.md](tool-protocol.md) にあります。
 
 ```toml
 # tools/drag/tool.toml
@@ -2467,6 +2467,31 @@ force = { dimension = "Force", label = "Drag force" }
 | `ref.part`・`ref.attribute`・`ref.setting` | 入力が、無い部品・属性・設定を名指している |
 
 どれも error です。設計に値がまだ書かれていないことは、設計の途中では普通なので、ここでは誤りにしません。
+
+#### 許可と実行
+
+解析のコードは、あなたの権限で動きます。そのため、ほかの人の設計を開いただけで動くことがないようにしてあります。fune がコードを起動するのは `fune analyze tools.<ID>` を実行したときだけで、このコンピューターでコードを許可してある場合に限ります。
+`fune check`、ほかの解析、要求の適合表、GUI からは起動しません。
+
+```bash
+fune tool approve drag                # after reading the code: allow it as it is now
+fune analyze tools.drag               # run it
+fune analyze tools.drag --approve     # both at once, handy while you are writing the code
+```
+
+- **許可の対象は、そのときのフォルダの中身**と、プロジェクトの場所です。設定ファイル、コード、フォルダの中のほかのファイルのどれかが変わると、許可を取り直します。どのファイルが違うかはメッセージに出ます。
+- **許可の記録は、プロジェクトの外の、利用者ごとの場所に置きます。** `$IWAFUNE_STATE_DIR`、なければ `$XDG_STATE_HOME/iwafune`、それもなければ `~/.local/state/iwafune` です。設計に許可を同梱することはできません。
+- `.` で始まる名前と `__pycache__` は、許可の対象に含めません。実行ファイルの解析では `target` も含めません。混ぜられた `__pycache__` や `.python-version` を、Python が使うことはありません。実行ファイルそのものは、どこにあっても必ず対象になります。フォルダの外のファイルを指すリンクは断ります。
+- Python の解析のパッケージは、ロックファイルで決まります。uv がそこから作った環境を誰かが書き換えても、fune は気づきません。
+
+**Python** は [uv](https://docs.astral.sh/uv/) で動かすので、uv のインストールが必要です。使うパッケージをスクリプトの先頭に書き（[inline script metadata](https://docs.astral.sh/uv/guides/scripts/)）、`uv lock --script drag.py` でロックファイルを隣に作ってください。内容の合うロックファイルが無ければ、コードは動きません。
+最初に uv が環境を用意します。このときパッケージをダウンロードすることがあります。続くコードの実行では、uv はネットワークを使いません。**実行ファイル**（`bin`）は、そのまま動かします。fune はビルドをしません。
+
+- 入力は、組み込みの解析と同じように、実行のケース（`--case`）と形態（`--configuration`）で読みます。不確かさの側と、フェーズの軌道と姿勢則も同じです。質量特性にも同じケースと形態を使います。質量の無い部品は計算に入らないので、一覧にして知らせます。
+- 入力の値が設計に無いときは、コードを動かさずに、足りないパスを並べます。
+- コードは、そのフォルダで動きます。時間制限（`timeout`。書かなければ 60 秒）を過ぎると、コードが起動したプロセスもまとめて止めます。結果は 16 MiB までです。コードが表示したものは、末尾の 64 KiB を記録として残します。
+- **結果は `.fune/runs/` に残し**、入力、設定ファイル、コードが同じ間は、それを返します（`--rerun` を付けると動かし直します）。どれかが変われば、前の結果は使いません。失敗した実行は残しません。フォルダの外のファイルや時刻など、ほかのものをコードが読んでいる場合、その変化には気づきません。
+- 終了コードは、入力が足りない、実行に失敗した、violation の判定がある、のどれかなら 1、コードが許可されていなければ 3 です。
 
 ## 8. 配分とマージンの方針（budget/）
 
@@ -2538,7 +2563,7 @@ Derived の基本の規則は「保存しない」です。出力先は目的に
 | バジェットや質量特性のように、すぐに計算できるもの | なし（メモリ上） | — | GUI と CLI の表示。毎回再計算 | 実装済み |
 | 取り消しとやり直しのための編集履歴 | `.fune/history.jsonl` | しない | `fune history`、`fune undo`、`fune redo`（各編集が変えたファイルの前後） | 実装済み |
 | 設計レポートの表と図 | `exports/report/`（`fune report export`。[report.md](report.md)） | 任意 | 自分の Typst 文書から取り込むファイル。`exports/` は設計データとしては読みません | 実装済み |
-| 解析と SIM の実行結果 | `.fune/runs/<analysis>/<case>/<fingerprint>/` | しない | キャッシュと手動の再実行 | 計画中（まだ何も書きません） |
+| 解析と SIM の実行結果 | `.fune/runs/<analysis>/<case>/<fingerprint>/` | しない | キャッシュと手動の再実行 | 自分で書いた解析で実装済み（7.14 節。ケースごとに最近の結果） |
 | 残す結果 | `results/<name>/` | する | `fune results pin` で選んだものだけ。レビューと設計審査で示す | 計画中（`fune results` コマンドはまだありません。`results/` は設計を読むときにすでに読み飛ばされます） |
 | レビュー用の要約（PDF など） | GitHub Release の添付 | リポジトリには置かない | `git tag pdr-2026-12` と `fune report` の出力 | 計画中 |
 
@@ -2829,7 +2854,7 @@ my-sat-design/
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS
-└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the write lock
+└── .fune/                       # gitignored: shared catalogs in .fune/catalogs/ (§12.3), the edit history (history.jsonl), the results of your own analyses in .fune/runs/ (§7.14), the write lock
 ```
 
 ### 11.1 カタログと出典のサブディレクトリ

@@ -1,7 +1,7 @@
 # Exchange with your own analyses (`fune-tool/1`)
 
 This page describes how fune hands the inputs to the code of an analysis in `tools/<ID>/` ([model.md §7.14](model.md#714-tools-your-own-analyses)) and takes the result back.
-**fune does not run the code yet** (#787): the format, the unit table and the Python library are in place, the command that uses them comes next.
+How to approve the code and run it is described there too.
 
 You need this page when you write the code without the Python library, in Rust or any other language. With the library, reading its first section is enough.
 

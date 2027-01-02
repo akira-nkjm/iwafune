@@ -63,6 +63,11 @@ pub enum ServiceError {
          (edited by hand?). Use --force to overwrite it, or `fune skill show` to compare"
     )]
     SkillModified { path: String, version: String },
+    #[error(
+        "The code of tools.{tool} is not approved on this computer ({reason}), so it was not run. \
+         Read the code first, then use `fune tool approve {tool}`, or `fune analyze tools.{tool} --approve` to approve and run"
+    )]
+    ToolNotApproved { tool: String, reason: String },
     #[error("Internal error: {0}")]
     Internal(String),
 }
@@ -80,6 +85,7 @@ impl ServiceError {
             | Self::SkillModified { .. }
             | Self::HistoryConflict { .. }
             | Self::Locked(_)
+            | Self::ToolNotApproved { .. }
             | Self::AlreadyExists { .. } => ErrorKind::Conflict,
             Self::Analysis(_)
             | Self::Store(_)
@@ -109,6 +115,7 @@ impl ServiceError {
             Self::SelfUpdate(_) => "self_update_failed",
             Self::Skill(_) => "skill_failed",
             Self::SkillModified { .. } => "skill_modified",
+            Self::ToolNotApproved { .. } => "tool_not_approved",
             Self::Internal(_) => "internal",
         }
     }

@@ -8,10 +8,14 @@ use fune_service::dto::{
     BudgetRow, BudgetUncounted, BudgetView, KpiView, MissingInput, QuantityView,
     RunAnalysisRequest,
 };
-use fune_service::{Workspace, analysis, budget, query};
+use fune_service::{ServiceError, Workspace, analysis, budget, query};
 
 /// `fune analyze <id> [--case X] [--input in.json] [--ops ops.json]`
 pub fn run(ws: &Workspace, a: &AnalyzeArgs, out: &Out) -> anyhow::Result<u8> {
+    if a.approve || a.rerun {
+        let message = "--approve and --rerun are for your own analyses (`tools.<ID>`)";
+        return Err(ServiceError::InvalidInput(message.to_owned()).into());
+    }
     let source = match &a.input {
         Some(path) => AnalysisInputSource::Given {
             input: serde_json::from_str(&std::fs::read_to_string(path)?)?,

@@ -79,6 +79,13 @@ pub fn read(text: &str, outputs: &BTreeMap<String, ToolOutput>) -> Result<ToolRe
     })
 }
 
+/// コードが失敗として返した理由（結果が失敗でない・読めないなら None）。プロセスが異常終了したときの説明に使う。
+pub(super) fn reported_failure(text: &str) -> Option<String> {
+    let raw: Raw = serde_json::from_str(text).ok()?;
+    raw.error
+        .filter(|e| matches!(raw.status, Status::Failed) && !e.trim().is_empty())
+}
+
 /// 宣言した出力 1 つ → SI の値。
 fn quantity(written: &Value, dimension: &str) -> Result<Value, String> {
     let (Some(value), Some(unit)) = (

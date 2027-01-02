@@ -28,6 +28,7 @@
 //! | `orbit` | 軌道条件の解析の入力（季節解析: 軌道・期間・任意の刻み。高度低下: 軌道・質量・外形・抗力係数・`[decay]` の設定・推進系） |
 //! | `orbit_view` | 軌道ビューアの入力（区間ごとの軌道と不足入力・日付つきの遷移の印・地上局） |
 //! | `configuration_policy` | 解析が使う形態と選択元の決定 |
+//! | `tool_inputs` | 追加の解析（`tools/<ID>/tool.toml`）の `[inputs]` の値 |
 //! | `dispatch` | 解析 ID → 解析の型と射影の対応表（`Projects`・`with_analysis`・`project_typed`。JSON の入力は `project_json`）。実行は service（`sat_analysis::catalog::run_typed`） |
 //! | `system` | 解析の系の対応（model の `AnalysisSystem` ⇄ sat-analysis の `System`）と一致のテスト |
 
@@ -69,6 +70,7 @@ pub mod structure;
 pub mod system;
 pub mod thermal;
 pub mod timeline;
+pub mod tool_inputs;
 pub mod unread;
 pub mod unreadable;
 
