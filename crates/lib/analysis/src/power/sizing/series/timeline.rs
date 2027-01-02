@@ -93,7 +93,7 @@ fn season_timeline(timeline: &TimelineSpec, epoch: Epoch, beta: Qty<Angle>) -> T
 
 /// 候補日の時系列。サンプル日の候補は日付と β を替えるだけ（期間は入力のまま）。
 /// 中心天体のほかの天体の影を含む蝕の候補は、蝕の前に入力の期間（1 周より短ければ 1 周）を置き、蝕と蝕のあとの 1 周を足した整数周回の期間にする。
-/// 蝕の始めにいる軌道がその間に始まったときは（季節の元期か、マヌーバの終わり）、そこから始める。
+/// 蝕の始めにいる軌道がその間に始まったときは（季節の元期か、マヌーバの終わり）、そこから始める（期間は入力より短くしない）。
 /// 蝕の前の周回で電池の残量が初期 SOC から落ち着くので、時系列の始めの過渡が蝕の放電に重ならない（サンプル日の候補の最後の 1 周と同じ扱い）。
 /// 軌道は季節の軌道をその時刻まで進めたもの
 /// （β を当てると軌道の上の位置が変わり、地球の近くで幅が数千 km しかない月の影には入らなくなるため）。
@@ -120,6 +120,7 @@ fn candidate_timeline(
     t.sampling.orbit = orbit.into();
     t.sampling.beta = None;
     let recovered = lead + event.duration.value() + period;
-    t.sampling.span = Qty::from_raw((recovered / period).ceil() * period);
+    let span = recovered.max(timeline.sampling.span.value());
+    t.sampling.span = Qty::from_raw((span / period).ceil() * period);
     Ok((t, Some(lead - period..recovered)))
 }

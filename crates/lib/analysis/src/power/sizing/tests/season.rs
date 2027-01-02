@@ -319,6 +319,18 @@ fn an_eclipse_just_after_the_epoch_starts_the_series_at_the_epoch() {
     let needed = lead + event.duration.value() + period;
     assert!(day.span.value() >= needed && day.span.value() < needed + period);
     assert!(day.required_capacity.value() > 0.0);
+
+    // 入力の期間（10 周）より短くはしない。蝕までの期間が短くても、4 周続くモードの開始が期間に収まる
+    i.timeline.sampling.span = Qty::from_raw(10.0 * period);
+    let mut long = i.loads.modes[0].clone();
+    long.id = "LONG".into();
+    i.loads.modes.push(long);
+    i.base_mode = Some("NOMINAL".into());
+    i.max_durations
+        .insert("LONG".into(), Qty::from_raw(4.0 * period));
+    let ts = Sizing::run(&i).unwrap().time_series.unwrap();
+    let day = ts.candidates.last().unwrap();
+    assert!(day.span.value() >= 10.0 * period * (1.0 - 1e-9));
 }
 
 /// モードごとの姿勢則で逆算する: 2 モード（太陽指向と天頂向きの平板のナディア指向）の面積は、それぞれの姿勢則で
