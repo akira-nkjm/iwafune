@@ -15,17 +15,17 @@ export function fittedLayers<L extends { muted: boolean }>(
 
 /**
  * 合わせる相手の印（変わったら、3D の視点を合わせ直す）。再取得でフェーズの並びや中心天体が変わることがあるので、
- * 添字ではなくフェーズの ID と中心天体で作る
+ * 添字ではなくフェーズの ID（無ければ添字）と中心天体で作る
  */
 export function fitKey(
   fit: Fit,
   current: number | null,
   enabled: readonly number[],
-  phases: readonly { id: string; central?: string | null }[],
+  phases: readonly { id: string | null; central?: string | null }[],
 ): string {
   const all = fit === "all" || current === null;
   return JSON.stringify([
     all ? "all" : "current",
-    ...(all ? enabled : [current]).map((i) => [phases[i]?.id, phases[i]?.central]),
+    ...(all ? enabled : [current]).map((i) => [phases[i]?.id ?? i, phases[i]?.central]),
   ]);
 }
