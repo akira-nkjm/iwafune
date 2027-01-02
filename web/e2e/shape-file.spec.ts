@@ -81,6 +81,12 @@ test("a STEP file chosen in the layout is converted, saved and drawn", async ({
   await saving;
   await gui.main.getByRole("treeitem", { name: "STT", exact: true }).click();
   await expect(gui.main.getByText("Placement of STT")).toBeVisible();
+  // 取り込みの最中は、部品を選び直しても次のファイルを選べない
+  await gui.main.getByRole("treeitem", { name: "OBC", exact: true }).click();
+  const chooser = gui.main.getByRole("button", { name: "Choose a STEP or GLB file…" });
+  await expect(chooser).toBeDisabled();
+  await gui.main.getByRole("treeitem", { name: "STT", exact: true }).click();
+  await expect(chooser).toBeEnabled();
   release();
   const asked = page
     .getByRole("listitem")
