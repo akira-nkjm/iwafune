@@ -2,11 +2,13 @@
 //! `fune geometry export`: サービスが返した形状データを標準出力か `--out` のファイルに書く（設計ファイルは変えない）。
 
 use super::report::write_replacing;
-use crate::args::{GeometryCmd, GeometryExportArgs, GeometryShapeArgs};
+use crate::args::{GeometryAddShapeArgs, GeometryCmd, GeometryExportArgs, GeometryShapeArgs};
 use crate::output::{C, Out};
 use anyhow::Context;
 use fune_service::dto::{GeometryExport, GeometryQuery};
 use fune_service::{Workspace, geometry, shape_file};
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 /// `fune geometry …`
@@ -14,6 +16,7 @@ pub fn run(ws: &Workspace, cmd: &GeometryCmd, out: &Out) -> anyhow::Result<u8> {
     match cmd {
         GeometryCmd::Export(a) => export(ws, a, out),
         GeometryCmd::Shape(a) => shape(ws, a, out),
+        GeometryCmd::AddShape(a) => add_shape(ws, a, out),
     }
 }
 
@@ -83,6 +86,38 @@ fn shape(ws: &Workspace, a: &GeometryShapeArgs, out: &Out) -> anyhow::Result<u8>
         None => format!("{} is a GLB file of {} bytes", a.file, bytes.len()),
     });
     Ok(0)
+}
+
+fn add_shape(ws: &Workspace, a: &GeometryAddShapeArgs, out: &Out) -> anyhow::Result<u8> {
+    let name = match &a.name {
+        Some(name) => name.clone(),
+        None => a
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
+    let bytes = read_shape(&a.path).with_context(|| format!("Cannot read {}", a.path.display()))?;
+    let saved = shape_file::save(ws, &name, &bytes, a.replace)?;
+    if out.json {
+        out.json(&saved)?;
+        return Ok(0);
+    }
+    let verb = if saved.replaced { "Replaced" } else { "Saved" };
+    out.ok(format!(
+        "{verb} shapes/{0}. Name it in a part with `fune set <PART>.shape_file {0}`",
+        saved.file
+    ));
+    Ok(0)
+}
+
+/// 大きすぎるファイルは、`shape_file::save` が断れるところまでしか読まない。
+fn read_shape(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(shape_file::MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn create_parent(path: &Path) -> anyhow::Result<()> {

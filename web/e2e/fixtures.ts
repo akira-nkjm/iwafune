@@ -23,13 +23,14 @@ export const test = base.extend<{ gui: Gui }, { project: Project }>({
     page.on("requestfailed", (r) => {
       if (pending.delete(r)) failures.push(`${r.method()} ${r.url()}: ${r.failure()?.errorText}`);
     });
-    // 確定前の検査（POST /ops）の 409 は、設計の revision が古いときにダイアログが読み直してやり直す、決めた経路なので数えない
-    const isRevisionRecheck = (r: { status(): number; url(): string; request(): Request }) =>
+    // 画面が決めた経路として扱う 409 は数えない: 確定前の検査（POST /ops。設計の revision が古いときに読み直してやり直す）と、
+    // 形状ファイルの保存（POST /shapes/…。同じ名前の違うファイルがあり、置き換えるかを尋ねる）
+    const isExpectedConflict = (r: { status(): number; url(): string; request(): Request }) =>
       r.status() === 409 &&
       r.request().method() === "POST" &&
-      new URL(r.url()).pathname.endsWith("/api/v1/ops");
+      /\/api\/v1\/(ops|shapes\/[^/]+)$/.test(new URL(r.url()).pathname);
     page.on("response", (r) => {
-      if (isApi(r.url()) && r.status() >= 400 && !isRevisionRecheck(r))
+      if (isApi(r.url()) && r.status() >= 400 && !isExpectedConflict(r))
         failures.push(`${r.request().method()} ${r.url()}: ${r.status()}`);
     });
     page.on("pageerror", (e) => failures.push(e.message));

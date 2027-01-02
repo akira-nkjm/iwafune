@@ -160,6 +160,12 @@ const TABLE: &[(&str, &str, &[&str], &str)] = &[
     ),
     (
         "POST",
+        "/shapes/{file}",
+        &["geometry", "add-shape"],
+        "shape_file::save（`--name`・`--replace`）",
+    ),
+    (
+        "POST",
         "/budgets/{kind}",
         &["budget"],
         "budget::budget（`--ops`・`--case`）",

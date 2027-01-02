@@ -1,9 +1,10 @@
-//! 部品の形状ファイル（`shapes/<名前>.glb`）の読み込み。バイナリなので [`crate::FileSet`]・revision・編集の履歴の外にあり、
+//! 部品の形状ファイル（`shapes/<名前>.glb`）の読み込みと書き込み。バイナリなので [`crate::FileSet`]・revision・編集の履歴の外にあり、
 //! 設計のファイルとは別にここで扱う。名前と中身の検査は呼び出し側（`fune_service::shape_file`）がする。
 
+use crate::error::StoreError;
 use crate::layout::SHAPES_DIR;
 use std::fs::{self, File, Metadata};
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
 
 /// 形状ファイルを読めない理由。
@@ -73,6 +74,45 @@ fn same_file(a: &Metadata, b: &Metadata) -> bool {
 #[cfg(not(unix))]
 fn same_file(_: &Metadata, b: &Metadata) -> bool {
     b.is_file()
+}
+
+/// `shapes/<file>` に置く（あれば置き換える）。読み手が書きかけを見ないよう、同じディレクトリの tmp に書いてから名前を変える。
+/// `shapes` がシンボリックリンクなら断る（設計の外に書かない）。書き込みロック（[`crate::lock::ProjectLock`]）を持って呼ぶ。
+pub fn write(root: &Path, file: &str, contents: &[u8]) -> Result<(), StoreError> {
+    let dir = root.join(SHAPES_DIR);
+    match fs::create_dir(&dir) {
+        Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(StoreError::io(&dir, e)),
+        _ => {}
+    }
+    let is_dir = fs::symlink_metadata(&dir)
+        .map_err(|e| StoreError::io(&dir, e))?
+        .is_dir();
+    if !is_dir {
+        let e = io::Error::from(ErrorKind::NotADirectory);
+        return Err(StoreError::io(&dir, e));
+    }
+    // 名前の長さの上限まで使う `file` も置けるよう、`file` から作らない（ロックがあるので、書き手はひとりだけ）
+    let tmp = dir.join(".shape.tmp");
+    let target = dir.join(file);
+    let written = write_fresh(&tmp, contents).and_then(|()| fs::rename(&tmp, &target));
+    written.map_err(|e| {
+        // 書けなかった tmp は残さない（消せなくても、`.` で始まるので読まれない）
+        let _ = fs::remove_file(&tmp);
+        StoreError::io(&target, e)
+    })
+}
+
+/// 前に残った tmp（シンボリックリンクを含む）は、辿らずに消してから作る。
+fn write_fresh(path: &Path, contents: &[u8]) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    file.write_all(contents)
 }
 
 #[cfg(test)]

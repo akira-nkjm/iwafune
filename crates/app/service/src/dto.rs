@@ -54,7 +54,9 @@ mod design;
 mod edit;
 mod format;
 mod geometry;
-pub use geometry::{GeometryExport, GeometryMissing, GeometryQuery};
+pub use geometry::{
+    GeometryExport, GeometryMissing, GeometryQuery, SaveShapeQuery, SavedShapeFile,
+};
 mod history;
 pub use format::{FormatDesignRequest, FormatDesignResult};
 mod kpi;

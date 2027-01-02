@@ -107,6 +107,90 @@ fn a_shape_file_is_the_same_over_cli_and_http() {
     assert_eq!(snapshot_files(&root), before);
 }
 
+fn post(root: &Path, uri: &str, body: Vec<u8>) -> (StatusCode, String) {
+    let ws = fune_service::Workspace::open(root).unwrap();
+    let router = fune_server::router(std::sync::Arc::new(ws), fune_server::TokenAuth::DISABLED);
+    let req = Request::post(format!("/api/v1/shapes/{uri}"))
+        .header(header::HOST, "localhost")
+        .body(Body::from(body))
+        .unwrap();
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let res = router.oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    })
+}
+
+/// axum の既定の上限（2 MB）より大きい GLB。JSON のあとを詰めもので埋める。
+fn large_glb() -> Vec<u8> {
+    let length = 3 * 1024 * 1024;
+    let mut bytes = glb_with(length, 4, b"JSON");
+    bytes.resize(length as usize, 0);
+    bytes
+}
+
+#[test]
+fn saving_a_shape_file_is_the_same_over_cli_and_http() {
+    let (_a, cli_root) = demo_copy();
+    let (_b, http_root) = demo_copy();
+    let dir = tempfile::tempdir().unwrap();
+    let (small, large) = (dir.path().join("stt.glb"), dir.path().join("large.glb"));
+    std::fs::write(&small, glb()).unwrap();
+    std::fs::write(&large, large_glb()).unwrap();
+    let cli = |args: &[&str]| {
+        fune()
+            .arg("-C")
+            .arg(&cli_root)
+            .args(["geometry", "add-shape"])
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let (small, large) = (small.to_str().unwrap(), large.to_str().unwrap());
+
+    // 新しく置く。同じ中身ならもう一度でもよい
+    for _ in 0..2 {
+        assert!(cli(&[small]).status.success());
+        let (status, body) = post(&http_root, "stt.glb", glb());
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("\"replaced\":false"), "{body}");
+    }
+    // ファイル名の長さの上限まで使う名前でも置ける
+    let long = format!("{}.glb", "a".repeat(251));
+    assert!(cli(&[small, "--name", &long]).status.success());
+    assert_eq!(post(&http_root, &long, glb()).0, StatusCode::OK);
+    // 違う中身は、断りなく置き換えない
+    let refused = cli(&[large, "--name", "stt.glb"]);
+    assert!(!refused.status.success());
+    assert_eq!(
+        post(&http_root, "stt.glb", large_glb()).0,
+        StatusCode::CONFLICT
+    );
+    common::assert_same_files(&cli_root, &http_root, "a refused replacement");
+    assert_eq!(get(&http_root, "stt.glb").2, glb());
+    // 頼めば置き換える
+    assert!(
+        cli(&[large, "--name", "stt.glb", "--replace"])
+            .status
+            .success()
+    );
+    let (status, body) = post(&http_root, "stt.glb?replace=true", large_glb());
+    assert_eq!(status, StatusCode::OK, "{body}");
+    common::assert_same_files(&cli_root, &http_root, "a replacement");
+    assert_eq!(get(&http_root, "stt.glb").2, large_glb());
+    // GLB でないもの、設計の外を指す名前は保存しない
+    assert!(!cli(&[small, "--name", "../stt.glb"]).status.success());
+    for (name, body) in [("text.glb", b"solid".to_vec()), ("..%2Fstt.glb", glb())] {
+        assert_eq!(
+            post(&http_root, name, body).0,
+            StatusCode::BAD_REQUEST,
+            "{name}"
+        );
+    }
+    common::assert_same_files(&cli_root, &http_root, "refused files");
+}
+
 #[test]
 fn files_that_are_not_shape_files_are_refused() {
     let (_t, root) = demo_copy();

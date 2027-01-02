@@ -17,7 +17,7 @@ mod thermal;
 
 pub use configurations::{ConfigurationArgs, ConfigurationCmd};
 pub use defs::{AttrAddArgs, AttrCmd, KindAddArgs, KindCmd};
-pub use geometry::{GeometryCmd, GeometryExportArgs, GeometryShapeArgs};
+pub use geometry::{GeometryAddShapeArgs, GeometryCmd, GeometryExportArgs, GeometryShapeArgs};
 pub use ground::GroundCmd;
 pub use links::{LinkCmd, ProjectCmd};
 pub use nouns::{

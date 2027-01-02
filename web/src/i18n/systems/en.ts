@@ -352,6 +352,18 @@ export const systemsEn: typeof systemsJa = {
         shapes: "Shape files",
       },
       shapeFile: {
+        title: "Shape file",
+        titleOf: (part: string) => `Shape file of ${part}`,
+        none: "No shape file. The part is drawn from its size and shape.",
+        choose: "Choose a STEP or GLB file…",
+        hint: "STEP is converted to GLB in this browser. Only the GLB is saved in the design (shapes/).",
+        working: "Importing the shape file",
+        exists: (file: string) =>
+          `shapes/${file} already exists with different contents. Replace it? Other parts may use it, and this cannot be undone.`,
+        replace: "Replace",
+        cancel: "Cancel",
+        importFailed: (file: string, reason: string) => `Could not import ${file}: ${reason}`,
+        summary: (part: string, file: string) => `Shape file of ${part}: ${file}`,
         notices: "Shape file notices",
         failed: (file: string, reason: string) =>
           `Cannot draw shapes/${file}, so its parts are drawn as boxes: ${reason}`,
@@ -362,6 +374,8 @@ export const systemsEn: typeof systemsJa = {
           empty: "it contains no surfaces",
           too_fine: "it has more than 1,000,000 triangles; export it with a coarser mesh",
           external: "it refers to other files; export it as one GLB file",
+          unreadable: "it cannot be read as STEP",
+          converter: "the STEP converter could not be started; reload the page and try again",
         },
       },
       pageHint: "Select parts to inspect and edit their mounts, positions and orientations.",

@@ -37,14 +37,18 @@ export async function api<T>(
   const headers = new Headers();
   if (init?.body !== undefined) headers.set("content-type", "application/json");
   if (init?.token !== undefined) headers.set("authorization", `Bearer ${seg(init.token)}`);
+  return request<T>(path, {
+    method: init?.method ?? (init?.body === undefined ? "GET" : "POST"),
+    headers,
+    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   let res: Response;
   let text: string;
   try {
-    res = await fetch(`${BASE}${path}`, {
-      method: init?.method ?? (init?.body === undefined ? "GET" : "POST"),
-      headers,
-      body: init?.body === undefined ? undefined : JSON.stringify(init.body),
-    });
+    res = await fetch(`${BASE}${path}`, init);
     // 本文の途中で切れた場合も接続の失敗として扱う
     text = await res.text();
   } catch (e) {
@@ -53,6 +57,15 @@ export async function api<T>(
   const json = parseJson(text);
   if (!res.ok) throw failure(res, json);
   return json as T;
+}
+
+/** ファイルの中身をそのまま送り、JSON を受ける。失敗は JSON の API と同じ ApiError にする */
+export async function sendBytes<T>(path: string, body: ArrayBuffer): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "content-type": "application/octet-stream" },
+    body,
+  });
 }
 
 /** ファイルの中身をそのまま受ける（GET だけ）。失敗は JSON の API と同じ ApiError にする */

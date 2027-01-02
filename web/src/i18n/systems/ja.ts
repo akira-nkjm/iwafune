@@ -342,6 +342,18 @@ export const systemsJa = {
         shapes: "形状ファイル",
       },
       shapeFile: {
+        title: "形状ファイル",
+        titleOf: (part: string) => `${part} の形状ファイル`,
+        none: "形状ファイルはありません。size と shape の形で描いています。",
+        choose: "STEP か GLB を選ぶ…",
+        hint: "STEP は、このブラウザの中で GLB に変換します。設計（shapes/）に保存するのは GLB だけです。",
+        working: "形状ファイルを取り込み中",
+        exists: (file: string) =>
+          `shapes/${file} には、別の内容のファイルがもうあります。置き換えますか？ ほかの部品も使っているかもしれず、元には戻せません。`,
+        replace: "置き換える",
+        cancel: "やめる",
+        importFailed: (file: string, reason: string) => `${file} を取り込めませんでした: ${reason}`,
+        summary: (part: string, file: string) => `${part} の形状ファイル: ${file}`,
         notices: "形状ファイルの知らせ",
         failed: (file: string, reason: string) =>
           `shapes/${file} を描けないので、部品を箱で描いています: ${reason}`,
@@ -352,6 +364,9 @@ export const systemsJa = {
           empty: "面がありません",
           too_fine: "三角形が 100 万個を超えています。粗い網で書き出してください",
           external: "ほかのファイルを参照しています。1 つの GLB にまとめて書き出してください",
+          unreadable: "STEP として読めません",
+          converter:
+            "STEP の変換器を起動できませんでした。ページを読み直して、もう一度試してください",
         },
       },
       pageHint: "部品を選び、取付・位置・姿勢を確認・編集します。",

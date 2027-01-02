@@ -208,7 +208,7 @@ After a fetch or an update, commit `catalog.lock`. Only one catalog dialog is sh
 - **Findings**: "Show analysis findings as colours" paints overlaps and plume or field-of-view hits found by the structure analyses. The list "Findings" names them and lets you select the part. A part with no size is drawn as a diamond marker. A part with `shape` set to `cylinder` or `sphere` is drawn as that shape inside its `size` box (the box stays the bounding box for the other analyses).
 - **Placement configuration** (top): see the configuration selector above. The view controls are in [The 3D view](#the-3d-view).
 
-**What you can edit.** The panel "Placement of <ID>" lets you change the mount, the position and the orientation numerically. You can also drag a part with the move or rotate handles. With a configuration chosen, the change goes to that configuration.
+**What you can edit.** The panel "Placement of <ID>" lets you change the mount, the position and the orientation numerically. You can also drag a part with the move or rotate handles. With a configuration chosen, the change goes to that configuration. Under "Shape file", choose a STEP or GLB file to draw the part's real shape instead of its box ([rules](../model.md)).
 
 **Typical task.** Place a new part. Add it in Components, then select its box in Layout and set "Mounted on", the mount point and the offset.
 

@@ -948,10 +948,10 @@ $ fune geometry export --out exports/geometry.json
 
 ## 部品の実際の形を見せる
 
-設計の `shapes/` に GLB ファイルを置き、部品にその名前を書きます。配置のページは、箱の代わりにその形を描きます。
+設計の `shapes/` に GLB ファイルを入れ、部品にその名前を書きます。配置のページは、箱の代わりにその形を描きます。STEP は配置のページから取り込んでください。そこで変換します。
 
 ```bash
-fune geometry shape stt.glb                                 # check shapes/stt.glb
+fune geometry add-shape ~/cad/stt.glb                       # copy it to shapes/stt.glb
 fune set STT.shape_file stt.glb
 fune set STT.shape_file_rotation "0 0 90 deg"               # only if its axes differ from the part's
 ```
@@ -1156,6 +1156,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |
 | `fune geometry export` | 外部ツール向けの部品の形状データの JSON（`--out`、`--configuration`） |
 | `fune geometry shape <FILE>` | `shapes/` の形状ファイルを確かめる。`--out` で写す |
+| `fune geometry add-shape <FILE>` | GLB ファイルを `shapes/` に入れる（`--name`、`--replace`） |
 | `fune data status\|fetch\|space-weather` | 外部データ（天体暦、宇宙天気、放射線データ） |
 | `fune self-update` | このバイナリを最新のリリースで置き換えます（`--check`、`--version`） |
 | `fune skill show\|install` | `fune` の使い方を AI エージェントに教える指示文を表示、インストールします |

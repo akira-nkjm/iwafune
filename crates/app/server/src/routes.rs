@@ -35,6 +35,9 @@ use fune_service::Workspace;
 use std::sync::Arc;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
+/// 形状ファイルの本文の上限 [byte]。service の上限（`shape_file::MAX_BYTES`）より少し広くし、超えた理由は service の文で返す。
+const SHAPE_BODY_LIMIT: usize = 65 * 1024 * 1024;
+
 /// 編集の本文の上限 [byte]。状態の表の取り込み（`table_import` と `ImportTable`）は表の本文を運び、上限の 10 万行で
 /// 20 MB ほどになるので、axum の既定の 2 MB では足りない。
 const MAX_EDIT_BODY: usize = 64 * 1024 * 1024;
@@ -126,7 +129,12 @@ fn api_routes() -> Router<AppState> {
         )
         .route("/report/export", post(report::export))
         .route("/geometry/export", get(geometry::export))
-        .route("/shapes/{file}", get(geometry::shape))
+        .route(
+            "/shapes/{file}",
+            get(geometry::shape)
+                .post(geometry::save_shape)
+                .layer(DefaultBodyLimit::max(SHAPE_BODY_LIMIT)),
+        )
         .route("/data/status", get(data::status))
         .route("/data/space_weather", get(data::space_weather))
         .route("/data/{id}/fetch", post(data::fetch))

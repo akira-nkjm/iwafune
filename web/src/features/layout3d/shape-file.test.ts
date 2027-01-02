@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { DesignView, PartRow } from "@/api/types";
 import { bodyAt, fixture } from "@/test/fixture";
 import { boxGlb } from "@/test/glb";
+import { MAX_TRIANGLES } from "./limits";
 import {
   boundsKey,
   extentOf,
-  MAX_TRIANGLES,
   type PartShapeFile,
   parseShapeFile,
   placeShape,

@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   placement: vi.fn(),
 }));
 // 形状ファイルの読み込みはここでは見ない（API を使わない描画なので QueryClient が無い）
+vi.mock("./ShapeFileSection", () => ({ ShapeFileSection: () => null }));
 vi.mock("./use-shape-files", () => ({
   useShapeFiles: () => ({ shapes: new Map(), notices: [], any: false }),
 }));

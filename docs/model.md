@@ -1682,7 +1682,9 @@ A part can name a GLB file (binary glTF 2.0) that shows its real shape. The file
 - **Problems.** If the file cannot be drawn, the part is drawn from `size` and `shape`, and the page says why. The same happens when a side of the file's bounding box differs from `size` by more than a factor of 1.25, which usually means a wrong unit or rotation.
 - **Revision.** `shapes/` is part of the design and belongs in git, but it is not part of the design's revision, and the edit history does not cover it. Do not put a vendor's CAD data in a public repository without permission; the converted file counts too.
 
-Not supported yet: importing STEP (#344), uploading from the GUI, and shape files in shared catalogs.
+**Importing.** On the Layout page, select a part and choose a STEP (`.step`, `.stp`) or GLB file under "Shape file". A STEP file is converted to GLB in the browser, in meters whatever unit it uses, and is not sent anywhere. Only the GLB is saved in `shapes/`, and its name is written to the part. `fune geometry add-shape` saves a GLB from the command line. A different file with the same name is replaced only when you confirm it (`--replace`), because `fune undo` cannot bring it back.
+
+Not supported yet: colors, importing for a catalog item, the parts of a STEP assembly as separate parts, and shape files in shared catalogs (#344).
 
 ## 6. Product tree and mounting
 

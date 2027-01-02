@@ -37,6 +37,8 @@ export const keys = {
   orbitView: ["analysis", "orbit_view"] as const,
   /** 形状ファイル（`GET /shapes/{file}`）。設計の編集では変わらないので、設計のキーの下に置かない */
   shapeFile: (file: string) => ["shape_file", file] as const,
+  /** 部品に形状ファイルを取り込む mutation（`useShapeImport`） */
+  importShape: (part: string) => ["import_shape", part] as const,
   diagnostics: ["diagnostics"] as const,
   /** 編集の履歴（`GET /history`。取り消し・やり直しができるか）。編集・取り消し・やり直しのたびに変わる */
   history: ["history"] as const,

@@ -16,6 +16,11 @@ pub enum GeometryCmd {
     ///
     /// A part names its shape file in the attribute `shape_file`. The 3D view draws it; the analyses do not use it.
     Shape(GeometryShapeArgs),
+    /// Copy a GLB file into `shapes/` of the design
+    ///
+    /// Then name it in a part: `fune set STT.shape_file stt.glb`. A STEP file is imported on the Layout page of the GUI,
+    /// which converts it to GLB.
+    AddShape(GeometryAddShapeArgs),
 }
 
 /// `fune geometry export`
@@ -38,4 +43,18 @@ pub struct GeometryShapeArgs {
     /// Copy the file here (not to a file of the design)
     #[arg(long, value_name = "FILE")]
     pub out: Option<PathBuf>,
+}
+
+/// `fune geometry add-shape`
+#[derive(Debug, Args)]
+pub struct GeometryAddShapeArgs {
+    /// GLB file (binary glTF 2.0)
+    #[arg(value_name = "FILE")]
+    pub path: PathBuf,
+    /// Name in `shapes/` (default: the name of the file)
+    #[arg(long, value_name = "NAME")]
+    pub name: Option<String>,
+    /// Replace a different file with the same name. This cannot be undone with `fune undo`
+    #[arg(long)]
+    pub replace: bool,
 }

@@ -3,10 +3,11 @@
 use super::{ApiQuery, AppState, blocking};
 use crate::error::ApiError;
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use fune_service::dto::{GeometryExport, GeometryQuery};
+use fune_service::dto::{GeometryExport, GeometryQuery, SaveShapeQuery, SavedShapeFile};
 use fune_service::{geometry, shape_file};
 
 /// GET `/geometry/export?configuration=STOWED`
@@ -33,4 +34,16 @@ pub async fn shape(
         ],
         bytes,
     ))
+}
+
+/// POST `/shapes/stt.glb?replace=true`（本文は GLB そのもの）
+pub async fn save_shape(
+    State(s): State<AppState>,
+    Path(file): Path<String>,
+    ApiQuery(q): ApiQuery<SaveShapeQuery>,
+    body: Bytes,
+) -> Result<Json<SavedShapeFile>, ApiError> {
+    blocking(&s, move |ws| shape_file::save(ws, &file, &body, q.replace))
+        .await
+        .map(Json)
 }
