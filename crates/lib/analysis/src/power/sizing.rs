@@ -6,7 +6,7 @@
 use super::battery::EnergyBalanceBattery;
 use super::energy_balance::{EnergyBalanceSegment, ModeTiming, SequenceTiming};
 use super::mode_load::{ModeLoad, ModeLoadInput, ModeLoadOutput};
-use super::solar::{SolarArray, SolarPanel};
+use super::solar::{JointLaws, SolarArray, SolarPanel};
 use crate::orbit::{
     EclipseSeason, EclipseSeasonInput, EclipseSeasonPoint, sun_distance_extremes_over,
 };
@@ -86,6 +86,9 @@ pub struct SizingInput {
     /// モードごとの姿勢則（`timeline.attitude` を替える。`power.energy_balance` と同じ）
     #[serde(default)]
     pub mode_laws: BTreeMap<String, AttitudeLaw>,
+    /// モードごとの、`array.joints` と違う関節の則（`power.energy_balance` と同じ）
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mode_joint_laws: BTreeMap<String, JointLaws>,
     pub loads: ModeLoadInput,
     pub mode: Option<String>,
     /// 設計寿命（経年劣化 `(1 − 年あたりの劣化率)^寿命` の寿命）。省略時は `season.duration`（季節の走査の期間）を寿命とみなす

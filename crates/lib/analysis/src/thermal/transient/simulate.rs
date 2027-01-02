@@ -120,7 +120,7 @@ impl Simulation<'_> {
         };
         for (i, &ti) in t.iter().enumerate() {
             let g = self.geometry(ti);
-            progress.pose = self.net.motion.at(g.sun_dir, &progress.pose);
+            progress.pose = self.net.motion.at(g.t_s, g.sun_dir, &progress.pose);
             let q_ext = absorbed(self.net, self.env, &g, &progress.pose);
             absorbed_total.push(q_ext.iter().sum());
             let t_next = t.get(i + 1).copied();
@@ -207,8 +207,8 @@ impl Simulation<'_> {
                     tn
                 };
                 let g = self.geometry(t_heat);
-                // 試行時刻は前後しうるため、関節の記憶は出力サンプルでだけ進める。
-                let pose = self.net.motion.at(g.sun_dir, &progress.pose);
+                // 試行時刻は前後しうるため、関節の記憶は出力サンプルでだけ進める（角速度の上限も、区間の始めのサンプルから掛ける）。
+                let pose = self.net.motion.at(g.t_s, g.sun_dir, &progress.pose);
                 // 覆い・向き合いは関節の姿勢で変わるので、宇宙への放射の係数も同じ姿勢のもの（丸めた角度の組ごとの評価器から）
                 let (mut q, space) = absorbed_posed(self.net, self.env, &g, &pose);
                 for (qi, fi) in q.iter_mut().zip(&q_fixed) {

@@ -1,9 +1,9 @@
 //! 部品の関節（`[joint]`）の検査。軸と向ける方向は零でない無次元の方向、太陽追尾は `track` が要り軸と平行でない、
-//! 角度と範囲は角度の単位で `min < max`、一定の角度は範囲の中。関節を持つ部品には情報 `joint.scope` を 1 つ出す
+//! 角度と範囲は角度の単位で `min < max`、一定の角度は範囲の中、角速度の上限は角速度の単位で正。関節を持つ部品には情報 `joint.scope` を 1 つ出す
 //! （電源の入射と影と熱の外部入熱は角度を、質量特性は可動範囲を使い、姿勢の解析は可動範囲の最悪値を使い、書かれた姿勢を使う解析を知らせます）。
 
 use super::Ctx;
-use crate::design::{EntityKey, Joint, JointLaw, Part};
+use crate::design::{EntityKey, Joint, JointLaw, JointOverride, Part};
 use crate::target::Target;
 use crate::value::Vector3;
 use crate::value::units::expect_dimension;
@@ -17,7 +17,7 @@ pub const JOINT_TRACK_PARALLEL_SIN: f64 = 1e-6;
 /// 解析の走査が受け付ける幅（`sat_analysis::structure::joint_range::MAX_TRAVEL`）と同じ値（projection のテストが一致を確かめる）。
 pub const JOINT_RANGE_MAX_WIDTH_RAD: f64 = 8.0 * std::f64::consts::PI;
 
-/// 関節を持つ部品の検査。
+/// 関節を持つ部品と、形態とモードの則の上書きの検査。
 pub(super) fn check_joints(ctx: &mut Ctx) {
     let design = ctx.design;
     for part in design.parts.values() {
@@ -25,49 +25,110 @@ pub(super) fn check_joints(ctx: &mut Ctx) {
             check_joint(ctx, part, joint);
         }
     }
+    check_overrides(ctx);
+}
+
+/// 則の書かれた場所: ファイルのエンティティ、則の表までのキー、診断の対象。
+struct At<'a> {
+    entity: EntityKey,
+    keys: Vec<&'a str>,
+    target: Target,
+}
+
+impl<'a> At<'a> {
+    /// 表の中のキー `key` までのキーの列。
+    fn key(&self, key: &'a str) -> Vec<&'a str> {
+        let mut keys = self.keys.clone();
+        keys.push(key);
+        keys
+    }
+}
+
+/// 形態とモードの `[joint.<部品>]`: キーは関節を持つ部品で、則は部品の軸と範囲に対して部品の則と同じ検査を通る。
+/// 部品の軸と範囲そのものの誤りは部品の検査が報告するので、ここでは重ねない。
+fn check_overrides(ctx: &mut Ctx) {
+    let design = ctx.design;
+    for mode in design.modes.values() {
+        for (part, over) in &mode.joint {
+            let at = At {
+                entity: EntityKey::Mode(mode.id.to_string()),
+                keys: vec!["joint", part.as_str()],
+                target: Target::mode(mode.id.as_str(), Some(part.as_str())),
+            };
+            check_override(ctx, &at, part.as_str(), over);
+        }
+    }
+    for c in design.configurations.values() {
+        for (part, over) in &c.joint {
+            let at = At {
+                entity: EntityKey::Configuration(c.id.to_string()),
+                keys: vec!["joint", part.as_str()],
+                target: Target::configuration(c.id.as_str(), Some(&format!("joint.{part}"))),
+            };
+            check_override(ctx, &at, part.as_str(), over);
+        }
+    }
+}
+
+fn check_override(ctx: &mut Ctx, at: &At, part: &str, over: &JointOverride) {
+    let Some(p) = ctx.design.parts.get(part) else {
+        let message = format!("Part `{part}` is not defined");
+        ctx.error(
+            "ref.part",
+            &at.entity,
+            &at.keys,
+            Some(at.target.clone()),
+            message,
+        );
+        return;
+    };
+    let Some(joint) = &p.joint else {
+        let message = format!(
+            "Part `{part}` has no [joint], so there is no joint law to override. Give the part a joint first (`fune part joint`)"
+        );
+        ctx.error(
+            "joint.override",
+            &at.entity,
+            &at.keys,
+            Some(at.target.clone()),
+            message,
+        );
+        return;
+    };
+    let axis = &joint.axis;
+    let axis = unit_vector([axis.x, axis.y, axis.z]);
+    let range = joint.range.as_ref().and_then(|r| {
+        let unit = expect_dimension(&r.unit, "Angle").ok()?;
+        (r.min < r.max).then(|| [unit.to_si(r.min), unit.to_si(r.max)])
+    });
+    check_law(ctx, at, &joint.with_override(over), axis, range);
+}
+
+/// 長さ 1 に直した向き（零か有限でなければ `None`）。
+fn unit_vector(v: [f64; 3]) -> Option<[f64; 3]> {
+    let norm = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    (norm.is_finite() && norm > 0.0).then(|| v.map(|x| x / norm))
 }
 
 fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
-    let entity = EntityKey::Part(part.id.to_string());
-    let target = || {
-        Some(Target::Part {
+    let at = At {
+        entity: EntityKey::Part(part.id.to_string()),
+        keys: vec!["joint"],
+        target: Target::Part {
             id: part.id.to_string(),
-        })
+        },
     };
-    let axis = direction(ctx, &entity, &target, "axis", &joint.axis);
-    let track = joint
-        .track
-        .as_ref()
-        .and_then(|t| direction(ctx, &entity, &target, "track", t));
-    match joint.law {
-        JointLaw::SunTracking => {
-            check_tracking(ctx, &entity, &target, joint, axis, track);
-        }
-        JointLaw::Fixed => {
-            if joint.track.is_some() {
-                unused(ctx, &entity, &target, "track", "fixed");
-            }
-        }
+    let axis = direction(ctx, &at, "axis", &joint.axis);
+    let range = joint.range.as_ref().and_then(|r| check_range(ctx, &at, r));
+    if let Some(rate) = &joint.max_rate {
+        check_max_rate(ctx, &at, rate);
     }
-    let range = joint
-        .range
-        .as_ref()
-        .and_then(|r| check_range(ctx, &entity, &target, r));
-    if let Some(angle) = &joint.angle {
-        if joint.law == JointLaw::SunTracking {
-            unused(ctx, &entity, &target, "angle", "sun_tracking");
-        }
-        check_angle(ctx, &entity, &target, angle, range);
-    } else if joint.law == JointLaw::Fixed {
-        // 角度を省略した固定則の実効角度（解析は範囲の外ならエラーにする）
-        let default = crate::value::Quantity::new(crate::resolve::DEFAULT_ANGLE_RAD, "rad");
-        check_angle(ctx, &entity, &target, &default, range);
-    }
+    check_law(ctx, &at, joint, axis, range);
     ctx.info(
         "joint.scope",
-        &entity,
-        &["joint"],
-        target(),
+        &at.entity,
+        &at.keys,
+        Some(at.target.clone()),
         format!(
             "Part `{}` has a joint. Power follows its angle for solar incidence and part shadows, and the thermal external inputs \
              (direct solar, albedo, planetary infrared, the direct-solar shadows between parts, and the covered and facing faces with the \
@@ -85,27 +146,55 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
     );
 }
 
-/// 方向（軸・向ける方向）: 無次元（単位・座標系を書かない）、有限、零でない。単位ベクトルに直した値を返す。
-fn direction(
+/// 則（`law`・`track`・`angle`）の検査。部品の `[joint]` と、形態とモードの上書きで共通。
+fn check_law(
     ctx: &mut Ctx,
-    entity: &EntityKey,
-    target: &dyn Fn() -> Option<Target>,
-    key: &str,
-    v: &Vector3,
-) -> Option<[f64; 3]> {
-    let keys = ["joint", key];
+    at: &At,
+    joint: &Joint,
+    axis: Option<[f64; 3]>,
+    range: Option<[f64; 2]>,
+) {
+    let track = joint
+        .track
+        .as_ref()
+        .and_then(|t| direction(ctx, at, "track", t));
+    match joint.law {
+        JointLaw::SunTracking => {
+            check_tracking(ctx, at, joint, axis, track);
+        }
+        JointLaw::Fixed => {
+            if joint.track.is_some() {
+                unused(ctx, at, "track", "fixed");
+            }
+        }
+    }
+    if let Some(angle) = &joint.angle {
+        if joint.law == JointLaw::SunTracking {
+            unused(ctx, at, "angle", "sun_tracking");
+        }
+        check_angle(ctx, at, angle, range);
+    } else if joint.law == JointLaw::Fixed {
+        // 角度を省略した固定則の実効角度（解析は範囲の外ならエラーにする）
+        let default = crate::value::Quantity::new(crate::resolve::DEFAULT_ANGLE_RAD, "rad");
+        check_angle(ctx, at, &default, range);
+    }
+}
+
+/// 方向（軸・向ける方向）: 無次元（単位・座標系を書かない）、有限、零でない。単位ベクトルに直した値を返す。
+fn direction(ctx: &mut Ctx, at: &At, key: &str, v: &Vector3) -> Option<[f64; 3]> {
+    let keys = at.key(key);
     if v.unit.is_some() || v.frame.is_some() {
         ctx.error(
             "joint.direction",
-            entity,
+            &at.entity,
             &keys,
-            target(),
+            Some(at.target.clone()),
             format!("The joint {key} is a direction in the part frame: write x, y and z only (no unit or frame)"),
         );
         return None;
     }
-    let norm = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
-    if !(norm.is_finite() && norm > 0.0) {
+    let unit = unit_vector([v.x, v.y, v.z]);
+    if unit.is_none() {
         let code = if key == "axis" {
             "joint.axis_zero"
         } else {
@@ -113,21 +202,19 @@ fn direction(
         };
         ctx.error(
             code,
-            entity,
+            &at.entity,
             &keys,
-            target(),
+            Some(at.target.clone()),
             format!("The joint {key} must be a non-zero vector"),
         );
-        return None;
     }
-    Some([v.x / norm, v.y / norm, v.z / norm])
+    unit
 }
 
 /// 太陽追尾: `track` が要り、軸と平行でない。
 fn check_tracking(
     ctx: &mut Ctx,
-    entity: &EntityKey,
-    target: &dyn Fn() -> Option<Target>,
+    at: &At,
     joint: &Joint,
     axis: Option<[f64; 3]>,
     track: Option<[f64; 3]>,
@@ -135,9 +222,9 @@ fn check_tracking(
     if joint.track.is_none() {
         ctx.error(
             "joint.track_missing",
-            entity,
-            &["joint", "law"],
-            target(),
+            &at.entity,
+            &at.key("law"),
+            Some(at.target.clone()),
             "A sun_tracking joint needs `track`, the part-frame direction to turn toward the Sun",
         );
         return;
@@ -154,52 +241,47 @@ fn check_tracking(
     if sin < JOINT_TRACK_PARALLEL_SIN {
         ctx.error(
             "joint.track_parallel",
-            entity,
-            &["joint", "track"],
-            target(),
+            &at.entity,
+            &at.key("track"),
+            Some(at.target.clone()),
             "The joint `track` is parallel to its axis, so turning about the axis cannot move it toward the Sun",
         );
     }
 }
 
 /// 使わない欄（`law` に対して）。
-fn unused(
-    ctx: &mut Ctx,
-    entity: &EntityKey,
-    target: &dyn Fn() -> Option<Target>,
-    key: &str,
-    law: &str,
-) {
+fn unused(ctx: &mut Ctx, at: &At, key: &str, law: &str) {
     ctx.warning(
         "joint.unused",
-        entity,
-        &["joint", key],
-        target(),
+        &at.entity,
+        &at.key(key),
+        Some(at.target.clone()),
         format!("The joint `{key}` is not used by law `{law}`"),
     );
 }
 
 /// 範囲: 角度の単位、有限、`min < max`。SI（rad）の `[min, max]` を返す。
-fn check_range(
-    ctx: &mut Ctx,
-    entity: &EntityKey,
-    target: &dyn Fn() -> Option<Target>,
-    range: &crate::value::RangeValue,
-) -> Option<[f64; 2]> {
-    let keys = ["joint", "range"];
+fn check_range(ctx: &mut Ctx, at: &At, range: &crate::value::RangeValue) -> Option<[f64; 2]> {
+    let keys = at.key("range");
     let unit = match expect_dimension(&range.unit, "Angle") {
         Ok(u) => u,
         Err(e) => {
-            ctx.error(unit_code(&e), entity, &keys, target(), e.to_string());
+            ctx.error(
+                unit_code(&e),
+                &at.entity,
+                &keys,
+                Some(at.target.clone()),
+                e.to_string(),
+            );
             return None;
         }
     };
     if !(range.min.is_finite() && range.max.is_finite()) || range.min >= range.max {
         ctx.error(
             "joint.range",
-            entity,
+            &at.entity,
             &keys,
-            target(),
+            Some(at.target.clone()),
             format!(
                 "The joint range needs min < max (min {}, max {})",
                 range.min, range.max
@@ -211,9 +293,9 @@ fn check_range(
     if si[1] - si[0] > JOINT_RANGE_MAX_WIDTH_RAD {
         ctx.error(
             "joint.range",
-            entity,
+            &at.entity,
             &keys,
-            target(),
+            Some(at.target.clone()),
             format!(
                 "The joint range is wider than four turns (min {}, max {} {}): a joint travel does not span that much, check the angle unit",
                 range.min, range.max, range.unit
@@ -224,28 +306,50 @@ fn check_range(
     Some(si)
 }
 
+/// 駆動の角速度の上限: 角速度の単位、正の有限の値。
+fn check_max_rate(ctx: &mut Ctx, at: &At, rate: &crate::value::Quantity) {
+    let (code, message) = match expect_dimension(&rate.unit, "AngularVelocity") {
+        Err(e) => (unit_code(&e), e.to_string()),
+        Ok(u) if !(u.to_si(rate.value).is_finite() && u.to_si(rate.value) > 0.0) => (
+            "joint.max_rate",
+            format!(
+                "The joint max_rate must be a positive number ({} {}). Leave it out for a joint that always keeps up",
+                rate.value, rate.unit
+            ),
+        ),
+        Ok(_) => return,
+    };
+    ctx.error(
+        code,
+        &at.entity,
+        &at.key("max_rate"),
+        Some(at.target.clone()),
+        message,
+    );
+}
+
 /// 一定の角度: 角度の単位、有限、範囲の中。
-fn check_angle(
-    ctx: &mut Ctx,
-    entity: &EntityKey,
-    target: &dyn Fn() -> Option<Target>,
-    angle: &crate::value::Quantity,
-    range: Option<[f64; 2]>,
-) {
-    let keys = ["joint", "angle"];
+fn check_angle(ctx: &mut Ctx, at: &At, angle: &crate::value::Quantity, range: Option<[f64; 2]>) {
+    let keys = at.key("angle");
     let unit = match expect_dimension(&angle.unit, "Angle") {
         Ok(u) => u,
         Err(e) => {
-            ctx.error(unit_code(&e), entity, &keys, target(), e.to_string());
+            ctx.error(
+                unit_code(&e),
+                &at.entity,
+                &keys,
+                Some(at.target.clone()),
+                e.to_string(),
+            );
             return;
         }
     };
     if !angle.value.is_finite() {
         ctx.error(
             "joint.angle",
-            entity,
+            &at.entity,
             &keys,
-            target(),
+            Some(at.target.clone()),
             "The joint angle must be a finite number",
         );
         return;
@@ -257,9 +361,9 @@ fn check_angle(
     {
         ctx.error(
             "joint.angle_range",
-            entity,
+            &at.entity,
             &keys,
-            target(),
+            Some(at.target.clone()),
             format!(
                 "The joint angle {} {} is outside its range",
                 angle.value, angle.unit

@@ -321,6 +321,7 @@ pub fn rw_unloading_for_mode(
     ctx: &Context<'_>,
     mode: Option<&str>,
 ) -> Result<RwUnloadingInput, MissingInputs> {
+    let ctx = &ctx.with_joint_mode(mode);
     let mut m = MissingInputs::new();
     let t = timeline::timeline(ctx, mode, None, &mut m);
     let wheels = wheels_in_mode(ctx, mode, true, &mut m);
@@ -367,6 +368,7 @@ pub fn unload_time_for_mode(
     ctx: &Context<'_>,
     mode: Option<&str>,
 ) -> Result<UnloadTimeInput, MissingInputs> {
+    let ctx = &ctx.with_joint_mode(mode);
     let mut m = MissingInputs::new();
     // 捨てる角運動量は最大の 1 台の値で決まるので、ホイールは台数でまとめない
     let wheels = wheels_in_mode(ctx, mode, false, &mut m);
@@ -454,6 +456,7 @@ pub fn sensor_fov_for_mode(
     ctx: &Context<'_>,
     mode: Option<&str>,
 ) -> Result<SensorFovInput, MissingInputs> {
+    let ctx = &ctx.with_joint_mode(mode);
     let mut m = MissingInputs::new();
     let t = timeline::timeline_over(ctx, mode, SamplingSpan::OrbitAverage, &mut m);
     // 書かれているのに読めない視野・禁止角は、無いこと（禁止角なし）にせず不足入力にする

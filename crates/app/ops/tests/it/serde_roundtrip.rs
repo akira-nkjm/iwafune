@@ -4,8 +4,9 @@
 use fune_model::Id;
 use fune_model::builtin;
 use fune_model::design::{
-    Case, CatalogField, Distribution, Harness, Joint, JointLaw, Maturity, NetField, PartField,
-    Pose, RecordKind, RecordValue, Source, SourceKind, UncertaintySide,
+    Case, CatalogField, Distribution, Harness, Joint, JointLaw, JointOverride, JointOverrideSite,
+    Maturity, NetField, PartField, Pose, RecordKind, RecordValue, Source, SourceKind,
+    UncertaintySide,
 };
 use fune_model::value::{
     Authored, Provenance, Quantity, Quaternion, RangeValue, Scalar, SettingValue, Value, Vector3,
@@ -33,6 +34,7 @@ fn name(op: &Op) -> &'static str {
         Op::SetMountPoint { .. } => "SetMountPoint",
         Op::SetMountLoad { .. } => "SetMountLoad",
         Op::SetJoint { .. } => "SetJoint",
+        Op::SetJointOverride { .. } => "SetJointOverride",
         Op::CreateCatalogItem { .. } => "CreateCatalogItem",
         Op::SetCatalogValue { .. } => "SetCatalogValue",
         Op::UnsetCatalogValue { .. } => "UnsetCatalogValue",
@@ -255,6 +257,29 @@ fn part_ops() -> Vec<Op> {
         },
         Op::SetJoint {
             part: "SAP_PY".into(),
+            joint: None,
+        },
+        Op::SetJointOverride {
+            part: "SAP_PY".into(),
+            site: JointOverrideSite::Mode("SAFE".into()),
+            joint: Some(JointOverride {
+                law: JointLaw::Fixed,
+                track: None,
+                angle: Some(Quantity::new(-30.0, "deg")),
+            }),
+        },
+        Op::SetJointOverride {
+            part: "SAP_PY".into(),
+            site: JointOverrideSite::Configuration("STOWED".into()),
+            joint: Some(JointOverride {
+                law: JointLaw::SunTracking,
+                track: Some(Vector3::unitless(1.0, 0.0, 0.0)),
+                angle: None,
+            }),
+        },
+        Op::SetJointOverride {
+            part: "SAP_PY".into(),
+            site: JointOverrideSite::Mode("SAFE".into()),
             joint: None,
         },
     ]
@@ -646,7 +671,7 @@ fn every_op_round_trips_through_json() {
     seen.dedup();
     assert!(seen.contains(&"SetMountLoad"), "missing mount load sample");
     seen.retain(|kind| *kind != "SetMountLoad");
-    assert_eq!(seen.len(), 92, "some op kinds have no sample: {seen:?}");
+    assert_eq!(seen.len(), 93, "some op kinds have no sample: {seen:?}");
     for op in &ops {
         let json = serde_json::to_string(op).unwrap();
         let back: Op =

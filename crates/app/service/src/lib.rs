@@ -51,6 +51,7 @@ pub mod report;
 pub mod requirements;
 pub mod self_update;
 pub mod session;
+pub mod shape_file;
 pub mod shared_catalog;
 pub mod skill;
 mod stale_acknowledgements;

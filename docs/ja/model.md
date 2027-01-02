@@ -388,12 +388,12 @@ flowchart LR
 | CatalogItem | 購入品または設計品の定義（ElementDefinition） | 共有カタログ、または `catalog/[<dir>/…]<id>.toml`（§11.1） | 種別、型番、成熟度、タグ（`tags = ["flight_proven", "domestic"]`。製造元でも種別でもない自由な分類で、空なら書きません。`fune catalog set <item> tags a,b` / `unset`。タグは空でなく、前後に空白がなく、`,` を含まず、同じ品の中で重複しません）、属性値、ポートの値、形状、データシートの出典（出典の ID。§7.8） |
 | Group | 系または入れ子のフォルダ | `parts/` の下の、同名のファイルが無いディレクトリ（最上位は通常、系の ID） | なし（系の表示名は組み込みの語彙の項目です。配分は `budget/allocation.toml` にあります） |
 | Part | 製品ツリーでの使用（ElementUsage） | `parts/<…>/<ID>.toml` | 定義（カタログ / 種別）、トレードの候補、員数と冗長、取付先と相対姿勢、上書きの値、ポートが属するネット 状態ごとの値の 1 状態だけを書いても（`fune set RW_X.power.on "2 W"`）、書いていない状態はそのままです（カタログの値は、どの状態でも同じ 1 つの値のときも残り、状態ごとの出典も残ります）。 |
-| Mode | 衛星の運用モード | `modes/<ID>.toml` | 期間、部品 → {状態、時間の割合、稼働数、予備の状態}、蝕の上書き |
-| Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、供給元のポート、電流の上限、プロトコル |
+| Mode | 衛星の運用モード | `modes/<ID>.toml` | 期間、部品 → {状態、時間の割合、稼働数、予備の状態}、蝕の上書き、部品ごとの関節の則（§7.12） |
+| Net | 電気的な接続（論理） | `nets/<ID>.toml` | 種類（power / data / rf）、レール電圧、安定化か非安定化か、供給元のポート、電流の上限、プロトコル、補足 |
 | Harness | ケーブルの区間（物理） | `harness/<ID>.toml` | 両端のポート、運ぶネット、電線、芯数、長さ |
 | Case | 解析ケース | `cases/<ID>.toml` | モードまたはモードの時系列、フェーズ（§7.10）、不確かさのどちら側を読むか、太陽距離（巡航）、開始時刻 `epoch`（軌道上のある日）、軌道、姿勢則、環境条件、期間 |
 | Phase | ミッションのフェーズ（初期チェックアウト、定常運用、廃棄） | `phases/<ID>.toml` | 順序、開始と終了の条件（自由記述）、期間、使うモード、任意の形態の選択と、そのフェーズを名指すケースに対する軌道とモードごとの姿勢則の上書き（§7.10） |
-| Configuration | 部品の姿勢の名前つきの重ね合わせ（収納、展開などの配置の違い） | `configurations/<ID>.toml` | ラベル、任意の英語ラベル（`label_en`）、説明、部品ごとの置き換える姿勢（§7.11） |
+| Configuration | 部品の姿勢の名前つきの重ね合わせ（収納、展開などの配置の違い） | `configurations/<ID>.toml` | ラベル、任意の英語ラベル（`label_en`）、説明、部品ごとの置き換える姿勢（§7.11）と関節の則（§7.12） |
 | Maneuver | マヌーバ | `maneuvers/<ID>.toml` | 区分（ΔV バジェットの行）、計算の段階、スラスタ、先行するマヌーバ、目標軌道、細かい段階だけの制約、惑星間遷移の日付（§7.7） |
 | Ground station | 通信解析で使う地上局 | `conditions/ground/<ID>.toml` | ラベル、緯度、経度、高度、最小仰角、バンドごとのアンテナと受信機の値（`[link.<band>]`。§1.1） |
 | Source | 出典の一覧 | `sources/[<dir>/…]<ID>.toml`（§11.1） | 種類（datasheet / measured / analysis / judgement / placeholder）、参照、文書の版、取得日、SHA-256、配布区分、日付、作成者（§7.8） |
@@ -500,6 +500,7 @@ pub struct Mode {
     pub when: Option<ModeWhen>,            // sunlit | eclipse | any: the period the longest-duration evaluation may place the mode in (§5.1)
     pub start: Option<StartRef>,           // { from: eclipse_exit | eclipse_entry, offset }: fixes the start of that evaluation (§5.1)
     pub eclipse: BTreeMap<Id<Part>, StateAssign>, // only the parts written here are replaced during eclipse
+    pub joint: BTreeMap<Id<Part>, JointOverride>, // joint laws of this mode (§7.12)
 }
 /// The base state, and the fraction of time spent in other states. The remainder of the fractions is the base state.
 pub struct StateAssign {
@@ -517,10 +518,12 @@ pub struct Net {
     pub label: Option<String>,
     pub source: Option<PortRef>,           // the power source ("PCDU.OUT3")
     pub rail: Option<Authored<Quantity>>,
+    pub regulated: Option<bool>,
     pub limit: Option<Authored<Quantity>>,
     pub protocol: Option<Symbol>,
     pub bitrate: Option<Authored<Quantity>>,
     pub master: Option<PortRef>,
+    pub note: Option<String>,
 }
 
 pub struct Harness {
@@ -1659,6 +1662,18 @@ reason        = "The sun sensor is not used while the paddle is folded"
 
 部品の `size` は外接する箱です。任意の列挙属性 `shape` が、箱の中身の形を決めます。`box`（書かなければ既定。既存の設計は従来どおり読めます）・`cylinder`・`sphere` です。円柱では `shape_axis`（`x`・`y`・`z`、既定は `z`、部品自身の軸）が軸で、高さは軸方向の `size`、直径は残りの 2 辺です（辺が違えば楕円柱。球も辺が違えば楕円体）。知らない値は箱として読みます。**`size` はどの形でも外接する箱全体**です。3D 表示と `structure.mass_properties` は形を使い（共有の質量特性から慣性を取る解析も同じです。`aocs.slew_time` や重力傾斜トルクなどの姿勢の解析は、円柱・球の慣性で値が変わります）（`fune_projection::body_boxes::shape_of`、`sat_analysis::structure::BodyShape`）、ほかの解析（干渉・打上げの外形・外形・熱・空力と日射の面積・粗い FEM）は外接する箱を使うので、円柱・球はそこでやや大きく扱われます。
 
+### 形状ファイル（`shape_file`・`shape_file_rotation`・`shape_file_offset`）
+
+部品は、実際の形を示す GLB ファイル（バイナリの glTF 2.0）を持てます。ファイルは設計の `shapes/` に置き、`shape_file` にその名前（例: `stt.glb`）を書きます。使える文字は英数字、`_`、`-`、`.` で、サブディレクトリは使えません。カタログの品目にも書けますが、ファイルは必ずこの設計の `shapes/` から探します。**ファイルは 3D 表示のためだけのもので、解析は読みません。** `size` と `shape` はこれまでどおり必要です。
+
+- **軸。** glTF は Y が上です。表示では Z が上になるように戻すので、CAD から書き出したファイルは CAD と同じ軸になります。続けて `shape_file_rotation` で、部品の x 軸、y 軸、z 軸の順に回します。
+- **位置。** 回したあとの外接箱の中心を、部品の原点（`size` の中心）に置きます。`shape_file_offset` は、そこから部品の軸に沿って動かします。
+- **上限。** 64 MiB、三角形 100 万個までです。必要なものは、すべてそのファイルに入れてください。ほかのファイルや URL への参照は読みに行きません。Draco と meshopt の圧縮には対応していません。色、画像、動きは無視し、部品は系、温度、所見の色で描きます。三角形が 10 万個を超えると、縁の線は描きません。
+- **問題があるとき。** 描けなければ `size` と `shape` の形で描き、理由を画面に出します。外接箱の辺が `size` と 1.25 倍を超えて違うときも同じです。たいていは単位か回転の誤りです。
+- **revision。** `shapes/` は設計の一部で、git で管理します。ただし設計の revision には含まれず、編集の履歴の対象にもなりません。購入品の CAD データを、許可なく公開リポジトリに入れないでください。変換後のファイルも同じです。
+
+まだできないこと: STEP の取り込み（#344）、画面からのアップロード、共有カタログの形状ファイル。
+
 ## 6. 製品ツリーと取付
 
 ### 6.1 2 つの階層
@@ -1717,7 +1732,7 @@ parts/
   「動作の変更」: ルートの `[pose]` は以前は無視されていました。書かれている設計は、今はそれが適用されます（数値が変わります）。ルートに `[pose]` が無い設計は、ファイルも数値もバイト単位で同一です。
 - 機体座標で配置するときは、長さの単位を指定します。省略時は m です。呼び出し側が版を指定しなければ、座標変換に使った設計の版で照合します。版が一致しなければ、編集は保存されません。
 - 取付の許容荷重は、取り付ける部品の `[mount.load]` に書きます。`fastener_count` は正の整数です。`allowable_shear` と `allowable_tension`、`ultimate_shear` と `ultimate_tension` は締結具あたりの許容力です。`allowable_moment` と `ultimate_moment` は接続全体の許容曲げモーメントです。 横荷重を受ける接続にモーメント許容値がある場合は、その接続が支える質量の腕が必要です。各許容値は、単位の付いた正の量です。`allowable_*` は降伏、`ultimate_*` は終局の許容値です。 取付先と取付点を維持した姿勢編集では設定を引き継ぎます。取付先または取付点を変更した場合は新しい接続の許容値を設定します。
-- 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。電源の解析（太陽電池の入射と部品どうしの影）は角度を使い、熱解析は外部入熱（直達日射・アルベド・惑星赤外と、部品どうしの直達日射の影、覆われた面と向き合う面、宇宙への放射）に角度を使い、センサの視野の解析は、その関節が動かすセンサ（部品自身と、その上に取り付いたもの）の視線に角度を使い（どの関節も動かさないセンサの視線は書かれたまま）、質量特性は可動範囲にわたる範囲を報告し、姿勢系の解析（姿勢変更の時間、RW アンロードの頻度）はそこから最悪値を取り、干渉と円錐の遮りは可動範囲を走査してほかの角度での重なりと視野の円錐への侵入を探し、ほかは書かれた姿勢のままです。
+- 部品の関節（`[joint]`、§7.12）。部品は任意で 1 軸の関節を 1 つ持てます。軸まわりの回転で、角度は則（任意の駆動の角速度の上限の中で太陽を追う、または固定角）が各時刻に与え、有効な姿勢（書かれた `[pose]` か形態の姿勢）の上に重なります。電源の解析（太陽電池の入射と部品どうしの影）は角度を使い、熱解析は外部入熱（直達日射・アルベド・惑星赤外と、部品どうしの直達日射の影、覆われた面と向き合う面、宇宙への放射）に角度を使い、センサの視野の解析は、その関節が動かすセンサ（部品自身と、その上に取り付いたもの）の視線に角度を使い（どの関節も動かさないセンサの視線は書かれたまま）、質量特性は可動範囲にわたる範囲を報告し、姿勢系の解析（姿勢変更の時間、RW アンロードの頻度）はそこから最悪値を取り、干渉と円錐の遮りは可動範囲を走査してほかの角度での重なりと視野の円錐への侵入を探し、ほかは書かれた姿勢のままです。
 ```
 my-sat-design/
 ├── parts/      the parts themselves          ports point to nets
@@ -1781,6 +1796,7 @@ HTR = { state = "on" }
   温予備は`spare_state`、次に種別の語彙の項目 `standby`、次に `idle` から選びます（`WARM_SPARE_DEFAULT_STATES`）。予備の状態が決められない、または語彙に無ければ、エラーです。
 - `[eclipse]` は、そこに書かれた各部品の割り当てを丸ごと、蝕のあいだだけ置き換えます（`active` や `duty` などのフィールドは個別には継承されません）。
   書かれていない部品は `[states]` を使います。`[states]` に無い上書きの対象は未指定と同じく警告で、解析には加えません。
+- `[joint.<PART>]` は、そのモードの間、部品の関節の則を置き換えます（§7.12）。
 - `when` と `start`（最長継続時間の評価のタイミング。§5.1）は任意です。`start.offset` は時間として次元を検査します。
 - `max_duration` は次元を検査し、CLI の一覧と GUI のモードのヘッダに表示します。`power.energy_balance` は、基準モードの上で、このモードを最大継続時間だけ走らせて判定します
   （§5.1）。解析のスパンやモードの時間の割合（`mode_share`）には影響しません。
@@ -1818,6 +1834,8 @@ master   = "OBC.CAN1"
 
 - `source` と `master`（とハーネスの `from` と `to`）は `"part.port"` の文字列で書かれ、読むと `PortRef`（部品 ID とポート名）になります。
   この形でなければ、ファイルは読まれず、ファイルの形のエラー（`toml.schema`。行番号つき）になります。部品とポートが存在するかは `fune check` が検査します。
+- `regulated`（任意。`true` か `false`）は、電源のネットの電圧が安定化されているかを表します。書かなければ、`rail` のあるネットを安定化とみなします（供給元が電池のネットと、太陽電池がつながるネットは除く）。電池の電圧をそのまま配り、公称の `rail` を持つ出力には `regulated = false` と書きます。システム図のネットの分類と、電源のチャンネルの表の電圧の欄（[report.md](report.md#電源のチャンネル)）を決めます。解析は読みません。
+- `note`（任意）は自由な文で、その表の補足になります。
 - リターン（GND）ネットは、`kind = "power"` で `rail` が 0 のもの、または ID が `GND` か `RTN` の語を含むものです（`_` で区切った語。大文字小文字を区別しません）
   （`fune_model::design::Net::is_return`）。システム図では GND のレイヤーに描きます。表示名（`label`）は見ません。
 ```toml
@@ -2277,16 +2295,16 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
 ```
 
 - 名前。`label` は書かれたままの表示名（利用者は、たいてい自分の言語で書きます）で、任意の `label_en` は英語の名前です。GUI は英語では `label_en` を、なければ ID を表示します（`label_en` を持つほかのレコードと同じ規則: `nodeName` / `idWithName`）。日本語では、ID を `label` とともに表示します。キーは `label`、`label_en`、`description` の順に書きます。`label_en` の無いファイルは変わりません。
-- 何を上書きするか。部品の姿勢（`position` と `orientation`）だけで、部品のファイルに書かれた取付点に対する相対です（取付の無いルートでは、機体座標での姿勢。§7.1）。取付先と取付点は上書きできません。ファイルが挙げない部品は基準の姿勢を保ち、上書きされた部品の子は取付の連鎖を通してそれに従います。
+- 何を上書きするか。部品の関節の則（`[joint.<PART>]`、§7.12）と、部品の姿勢（`position` と `orientation`）です。姿勢は、部品のファイルに書かれた取付点に対する相対です（取付の無いルートでは、機体座標での姿勢。§7.1）。取付先と取付点は上書きできません。ファイルが挙げない部品は基準の姿勢を保ち、上書きされた部品の子は取付の連鎖を通してそれに従います。
   テーブルは丸ごと置き換えられるので、形態が書かないキーは基準の値ではなく既定値です（`orientation` が無ければ恒等）。`configurations/` ディレクトリの無い設計はファイルも数値もこれまでと同じです。
 - 決める場所は 1 か所。`Design::pose_in(part, configuration)` は、有効な書かれた姿勢を返します（形態の行、なければ部品自身の `pose`。未知の形態は基準）。取付の解決がそれを呼び、ほかには呼ぶものがありません
-  （`cargo xtask check` が強制します）。2 つ目の姿勢の合成はありません。`resolve` は、形態ごとに解決した設計も作り（取付だけが基準と違う）、`Resolved::in_configuration(Some(id))` がそれを返します
+  （`cargo xtask check` が強制します）。2 つ目の姿勢の合成はありません。`resolve` は、形態ごとに解決した設計も作り（取付と関節の則だけが基準と違う）、`Resolved::in_configuration(Some(id))` がそれを返します
   （`None` と未知の ID は基準を返します）。形態ごとの設計はどの API の出力にも含まれません。解析は、projection のコンテキストを通して、有効な解決済みの配置を読みます。
 - 検査（`fune check`）: ID の規則（`id.invalid`、`id.duplicate`）。`[pose]` のキーは部品でなければなりません（`ref.part`）。姿勢は部品の `pose` と同じ検査を受けます（`unit.dimension`、`unit.parse`、`pose.quaternion_norm`。対象は `configurations.<ID>.pose.<PART>`）。
   ルートに特別なことはありません（最初の版の警告 `configuration.pose_without_mount` はなくなりました。ルートの上書きは、その形態での機体座標の姿勢です）。`outline.root_pose`（警告。§5.3）も、外形のルートの姿勢を上書きする形態に出ます。
 - 参照。`[pose]` のキーは参照の索引の部品の参照です（`RefSite::ConfigurationPose`）。部品の名前を変えるとキーが書き換わり、部品を削除すると、その行（と空になった `[pose]`）が削除されます。モードの部品の行と同じ方針です。打ち上げとフェーズの選択は `RefSite::LaunchConfiguration` と `RefSite::PhaseConfiguration` として索引されます。形態の名前を変えると、両方の選択が書き換わります。どちらかの場所が名指しているあいだの削除は、`ref.configuration` で拒否されます。
-- 書き方。最上位の値のあとで、`[pose.<PART>]` は、`position` と `orientation` をインラインで持つ見出しのテーブルです（`fune_store::write::records::CONFIGURATION_SECTIONS`）。`fune fmt` はこの形を保ちます。
-- Op: `CreateConfiguration`（ID が存在すれば拒否）、`SetConfiguration`（`label`、`label_en`、`description` を書きます。空の `label_en` はキーを削除し、ファイルが無ければ作り、`[pose.*]` の行は保ちます）、`RemoveConfiguration`、`RenameConfiguration`（ファイルを移し、参照の索引をたどって打ち上げとフェーズの選択を書き換えます）、
+- 書き方。最上位の値のあとで、`[pose.<PART>]` は、`position` と `orientation` をインラインで持つ見出しのテーブルで、その次に `[joint.<PART>]` のテーブルを置きます（`fune_store::write::records::CONFIGURATION_SECTIONS`）。`fune fmt` はこの形を保ちます。
+- Op: `CreateConfiguration`（ID が存在すれば拒否）、`SetConfiguration`（`label`、`label_en`、`description` を書きます。空の `label_en` はキーを削除し、ファイルが無ければ作り、`[pose.*]` と `[joint.*]` の行は保ちます）、`RemoveConfiguration`、`RenameConfiguration`（ファイルを移し、参照の索引をたどって打ち上げとフェーズの選択を書き換えます）、
   `UnsetConfigurationPose`（1 つの部品の上書きを削除します。空になった `[pose]` テーブルは消え、見出しは残ります。そこに上書きが無い部品では拒否されるので、繰り返したリセットは、黙った何もしない操作ではなくエラーです）。
   **形態の中で部品を配置することは、部品を配置するのと同じ `Place` Op** で、任意の `configuration` が 1 つ増えます。姿勢（`position`、`orientation`）は、部品自身の `[pose]` の代わりにその形態のファイルの `[pose.<PART>]` に丸ごと書かれ、部品自身の `[pose]` は触れずに残ります。
   規則: `on` と `point` は省略でき、与えるなら部品の取付と等しくなければなりません（形態ごとの付け替えはできず、`--root` は拒否されます。ルートでは、取付先を与えることは付け替えで、これも拒否されます）。取付の無い部品の姿勢は機体座標での姿勢です。`position` と `orientation` の少なくとも 1 つが必要です（基準の姿勢に戻すには、上書きを削除します）。未知の形態や部品は拒否されます。
@@ -2323,7 +2341,7 @@ orientation = { w = 0.707107, x = 0.0, y = 0.0, z = -0.707107 }
 
 ### 7.12 [joint]: 運用中に動く部品
 
-部品は運用中に、機体に対して動くことがあります。主な例は駆動機構つきの太陽電池パドルで、機体は姿勢則（たとえばナディア指向）を保ったまま、パドルが駆動軸のまわりに回って太陽を追います。一般の形は、**部品に任意で 1 軸の関節を付け、各時刻の角度を則で与える**ことです。2 軸は、関節を持つ部品を取付の連鎖で 2 つ重ねて表します（新しい型は要りません）。形態（§7.11）は姿勢を置き換え、関節は有効な姿勢の上に重なる時間で変わる回転です。
+部品は運用中に、機体に対して動くことがあります。主な例は駆動機構つきの太陽電池パドルで、機体は姿勢則（たとえばナディア指向）を保ったまま、パドルが駆動軸のまわりに回って太陽を追います。一般の形は、**部品に任意で 1 軸の関節を付け、各時刻の角度を則で与える**ことです。2 軸は、関節を持つ部品を取付の連鎖で 2 つ重ねて表します（新しい型は要りません）。形態（§7.11）は姿勢を置き換え、関節は有効な姿勢の上に重なる時間で変わる回転です。関節の則は、形態とモードで置き換えられます。
 
 ```toml
 # parts/SAP_PY.toml（[pose] の次。キーはこの順に書く）
@@ -2333,17 +2351,30 @@ law   = "sun_tracking"                                  # sun_tracking / fixed
 track = { x = 1.0, y = 0.0, z = 0.0 }                   # the part-frame direction to turn toward the Sun (sun_tracking)
 angle = { value = 0.0, unit = "deg" }                   # the fixed angle (fixed; sun_tracking does not use it)
 range = { min = -180.0, max = 180.0, unit = "deg" }     # optional travel limits (the form of a range value)
+max_rate = { value = 0.5, unit = "deg/s" }              # optional upper limit of the drive rate
 ```
 
-- 角度の決め方。関節の角度 θ は `axis`（部品の座標系の方向で、長さは問いません）まわりの右手系の回転です。θ = 0 は有効な姿勢、つまり書かれた `[pose]` か、形態がそれに替えた姿勢です（形態は関節を変えません。関節は有効な姿勢の上で回ります）。部品に取り付けた子は取付の連鎖でついてくるので、デモのパドルのセル（`SAP_PY` に取り付けた別の部品）はパドルとともに回ります。
+- 角度の決め方。関節の角度 θ は `axis`（部品の座標系の方向で、長さは問いません）まわりの右手系の回転です。θ = 0 は有効な姿勢、つまり書かれた `[pose]` か、形態がそれに替えた姿勢です（関節は、どの姿勢が有効でもその上で回ります）。部品に取り付けた子は取付の連鎖でついてくるので、デモのパドルのセル（`SAP_PY` に取り付けた別の部品）はパドルとともに回ります。
 - `sun_tracking`。θ(t) は `R(axis, θ)·track` を機体座標の太陽方向 `s(t)` に最も近づける角度です。軸の単位ベクトルを `a` として、2 つを軸に垂直な面へ射影し（`t⊥ = t − (t·a)a`、`s⊥ = s − (s·a)a`）、`θ = atan2( a·(t⊥ × s⊥), t⊥·s⊥ )` を取ります。残るのは太陽の軸方向の成分で、法線が `track` の面の入射角は、太陽の回転面からの外れになります。太陽が軸の方向にあるとき（射影が単位ベクトルの 1e-9 より短いとき）は角度が決まらないので、1 つ前のサンプルの角度を保ちます（最初のサンプルは 0 を範囲に収めた角度）。`range` があれば、`[min, max]` の中で理想の角度に最も近い角度にします。近さは折り返して測り（1 周ぶん違う同じ向きの角度は受け入れ、なければ近いほうの端、同じ近さなら `min`）ます。蝕の間も幾何のとおりに追います。
+- `max_rate`（駆動の角速度の上限）。書かなければ、追尾の関節はどのサンプルでも則の角度にあります。書くと、1 つ前のサンプルの角度から目標の角度へ、`max_rate` にサンプルの間の時間を掛けた角度までしか動かず、追い付くまで遅れます。太陽が駆動より速く動くときと、目標が `range` の反対側の端へ跳ぶときに遅れます。`range` のある関節は範囲の中だけを通るので遠回りになり、無い関節は近いほうへ回ります。範囲が 1 回転より広ければ、範囲の中で同じ向きになる角度のうち最も近いものへ回るので、半回転を越えて進めます。時系列の最初のサンプルは目標の角度にあるとします。蝕の間も回り続けるので、遅い駆動は蝕の間に戻れます。上限は機構の性質なので、有効な `sun_tracking` の則がどこに書かれたものでも効き、`fixed` の則には効きません（モードや形態の切り替えに移行の時間は入りません）。電源・影・熱の外部入熱・センサの視野は同じ計算（`SolarJointLaw::step`）で、それぞれのサンプルの角度を求めます。
 - `fixed`。θ = `angle`（既定は 0）です。`angle` を省略したときも 0 として範囲を検査し、範囲との比較に許容差は使いません（解析と同じ比べ方です）。
-- 検査（`fune check`）。`joint.axis_zero`（零の軸）、`joint.track_missing`（`track` の無い `sun_tracking`）、`joint.track_zero`、`joint.track_parallel`（`track` が軸と平行。軸のまわりに回しても動かせません）、`joint.direction`（単位や座標系を書いた軸・`track`）、`joint.range`（`min >= max`、または 4 周を超える幅。関節の可動範囲ではなく単位の取り違えです）、`joint.angle_range`（範囲の外の固定角）、`joint.unused`（警告。`fixed` の `track`、`sun_tracking` の `angle`）、`unit.dimension` / `unit.parse`（角度と範囲は角度の単位）。知らないキーは読み込みの誤りです。関節を持つ部品には**情報 `joint.scope`** も出ます。電源・熱・センサの視野・質量特性・姿勢系の解析での関節の使い方を示します（下）。
-- 今、使うもの。電源の解析です。`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance` で、太陽電池の面の法線は各サンプルで `R(axis, θ(t))·normal` になります影では部品と、それに取り付けた箱や受光面を、部品原点を通る軸のまわりに回します（`docs/ja/analyses/power.md`）。**質量特性**（`structure.mass_properties`、`propulsion.mass_properties`）は、`fixed` の関節をすべて `angle` に置いた書かれた姿勢（連鎖した関節は重ねる）の結果を出し、質量が載った関節ごとに、関節の可動範囲（`range`。なければ全周。`fixed` は走査しません）にわたる重心と主慣性モーメントの範囲を足します。部品とその上に取り付いたものすべてを、部品の原点を通る軸まわりに回します（`docs/ja/analyses/structure.md`）。**姿勢系の解析はその範囲から最悪値を取ります**（`aocs.slew_time` は機体の各軸まわりの慣性モーメントの最大、重力傾斜トルクは主慣性モーメントの差が最大の姿勢のテンソル、空力・太陽光圧・推力誤差の腕はトルクが最大になる範囲の重心）。使った関節・角度・値は情報の判定で示し、関節ごとの範囲は独立に使います（`docs/ja/analyses/aocs.md`）。**熱解析**（`thermal.steady`、`thermal.transient`、軌道の入熱の系列）は、部品とその上に取り付いたものすべての外面の法線を、各サンプルの関節の角度へ回して直達日射・アルベド・惑星赤外を求め、部品の影を使うときは直達日射の影も回転後の箱と受光面から求め、各面を覆う箱と向き合う箱も動かした箱で調べ直すので、アルベド・惑星赤外・宇宙への放射は姿勢での覆われた割合と向き合う割合に従います（`docs/ja/analyses/thermal.md`）。**センサの視野**（`aocs.sensor_fov`）は、部品自身と、その上に取り付いたすべてのセンサの視線を、各サンプルの関節の角度へ回してから、太陽・縁・そのほかの明るい天体との角を求めます（`docs/ja/analyses/aocs.md`）。**干渉と円錐の遮り**（`structure.interference`、`structure.cone_clearance`）は結果を書かれた姿勢のままにして、関節ごとに、可動範囲のどこかの角度で重なる箱の組と、センサ・アンテナ・噴流の円錐に入る部品を足します。角度の格子は質量特性と同じで（`fixed` の関節は書かれた角度）、関節を持つ部品、その上に取り付いたものすべて、その上の担い手を、部品の原点を通る軸まわりに回します。関節、角度の区間、最悪の値を報告し、刻みの限界（述べた余裕より浅く、サンプルの間にだけ現れる接触は見落とすことがある）を述べ、承知済みの組は承知済みのままです（`docs/ja/analyses/structure.md`）。**ほかはすべて書かれた姿勢のまま**です。熱の内部形態係数、外殻放射、伝導結合、熱画像、打ち上げの解析、`orbit.decay`、3D ビューが当てはまります。RCS のアンロードは見出しの重心を使い、スラスタを `fixed` の角度に回します。追尾の関節はそこでは書かれた姿勢のままです。電源と熱の結果は検査 `joint_pose` でそのことを伝えます。`[joint]` の無い設計はファイルも数値も変わりません。
+- 形態やモードの則。`configurations/<ID>.toml` か `modes/<ID>.toml` の `[joint.<PART>]` は、その形態やモードが有効な間、その部品の `[joint]` の `law`・`track`・`angle` をまとめて置き換えます（キーごとの合成はしません）。`axis`・`range`・`max_rate` は機構の性質なので部品のファイルだけに書き、ここには書けません。
+
+  ```toml
+  # modes/SAFE.toml
+  [joint.SAP_PY]
+  law   = "fixed"
+  angle = { value = 0.0, unit = "deg" }
+  ```
+
+  **有効な則は、形態の則、なければモードの則、なければ部品の則です。** 形態は機械的な状態なので（畳んだパドルは、モードが何を求めても留められたまま）、形態が勝ちます。決めるのは `Design::joint_in(part, configuration, mode)` だけです（`cargo xtask check` が強制します）。フェーズは自分の則を持ちません。フェーズは形態を選び（§7.10）、その形態の則が有効になります。
+  どのモードの則かは解析で決まります。1 つのケースの解析はケースのモードを使い、モードの無いケースはモードの則を使いません。`thermal.transient` は、解析ケースのモードではなく、選んだ熱条件のモード（`analysis/thermal.toml` の `[case.*] mode`）を使います。複数のモードを扱う解析（`power.solar_sunlit`、`power.energy_balance`、`power.sizing`、`power.thrust_balance`、`thermal.steady`、系のモード表示）は、それぞれのモードの間、そのモードの則を使います。
+- 検査（`fune check`）。`joint.axis_zero`（零の軸）、`joint.track_missing`（`track` の無い `sun_tracking`）、`joint.track_zero`、`joint.track_parallel`（`track` が軸と平行。軸のまわりに回しても動かせません）、`joint.direction`（単位や座標系を書いた軸・`track`）、`joint.range`（`min >= max`、または 4 周を超える幅。関節の可動範囲ではなく単位の取り違えです）、`joint.angle_range`（範囲の外の固定角）、`joint.max_rate`（正の数でない角速度の上限）、`joint.unused`（警告。`fixed` の `track`、`sun_tracking` の `angle`）、`unit.dimension` / `unit.parse`（角度と範囲は角度の単位、`max_rate` は角速度の単位）。知らないキーは読み込みの誤りです。形態やモードに書いた則は、部品の軸と範囲に対して同じ検査を受けます。キーは部品で（`ref.part`）、その部品は `[joint]` を持たなければなりません（`joint.override`）。関節を持つ部品には**情報 `joint.scope`** も出ます。電源・熱・センサの視野・質量特性・姿勢系の解析での関節の使い方を示します（下）。
+- 今、使うもの。電源の解析です。`power.solar_sunlit`・`power.orbit_generation`・`power.energy_balance`・`power.sizing`・`power.thrust_balance` で、太陽電池の面の法線は各サンプルで `R(axis, θ(t))·normal` になります影では部品と、それに取り付けた箱や受光面を、部品原点を通る軸のまわりに回します（`docs/ja/analyses/power.md`）。**質量特性**（`structure.mass_properties`、`propulsion.mass_properties`）は、`fixed` の関節をすべて `angle` に置いた書かれた姿勢（連鎖した関節は重ねる）の結果を出し、質量が載った関節ごとに、関節の可動範囲（`range`。なければ全周。`fixed` は走査しません）にわたる重心と主慣性モーメントの範囲を足します。部品とその上に取り付いたものすべてを、部品の原点を通る軸まわりに回します（`docs/ja/analyses/structure.md`）。**姿勢系の解析はその範囲から最悪値を取ります**（`aocs.slew_time` は機体の各軸まわりの慣性モーメントの最大、重力傾斜トルクは主慣性モーメントの差が最大の姿勢のテンソル、空力・太陽光圧・推力誤差の腕はトルクが最大になる範囲の重心）。使った関節・角度・値は情報の判定で示し、関節ごとの範囲は独立に使います（`docs/ja/analyses/aocs.md`）。**熱解析**（`thermal.steady`、`thermal.transient`、軌道の入熱の系列）は、部品とその上に取り付いたものすべての外面の法線を、各サンプルの関節の角度へ回して直達日射・アルベド・惑星赤外を求め、部品の影を使うときは直達日射の影も回転後の箱と受光面から求め、各面を覆う箱と向き合う箱も動かした箱で調べ直すので、アルベド・惑星赤外・宇宙への放射は姿勢での覆われた割合と向き合う割合に従います（`docs/ja/analyses/thermal.md`）。**センサの視野**（`aocs.sensor_fov`）は、部品自身と、その上に取り付いたすべてのセンサの視線を、各サンプルの関節の角度へ回してから、太陽・縁・そのほかの明るい天体との角を求めます（`docs/ja/analyses/aocs.md`）。**干渉と円錐の遮り**（`structure.interference`、`structure.cone_clearance`）は結果を書かれた姿勢のままにして、関節ごとに、可動範囲のどこかの角度で重なる箱の組と、センサ・アンテナ・噴流の円錐に入る部品を足します。角度の格子は質量特性と同じで（`fixed` の関節は書かれた角度）、関節を持つ部品、その上に取り付いたものすべて、その上の担い手を、部品の原点を通る軸まわりに回します。関節、角度の区間、最悪の値を報告し、刻みの限界（述べた余裕より浅く、サンプルの間にだけ現れる接触は見落とすことがある）を述べ、承知済みの組は承知済みのままです（`docs/ja/analyses/structure.md`）。**ほかはすべて書かれた姿勢のまま**です。熱の内部形態係数、外殻放射、伝導結合、熱画像、打ち上げの解析、`orbit.decay`、3D ビューが当てはまります。打ち上げの解析（`structure.launch_fit`、`structure.static_load`、`structure.modal_estimate`、`structure.modal_fem`）は、意図してそうしています。展開物は打ち上げの間は留められているので、打ち上げの形態の姿勢がそのまま解析する姿勢です。関節で部品を回さず、形態やモードに書いた則も使いません（アンロードの推薬を通る間接の経路だけは `docs/ja/analyses/structure.md` にあります）。展開後の固有振動数を関節の角度ごとに出すことは対象外です。RCS のアンロードは見出しの重心を使い、スラスタを `fixed` の角度に回します。追尾の関節はそこでは書かれた姿勢のままです。電源と熱の結果は検査 `joint_pose` でそのことを伝えます。`[joint]` の無い設計はファイルも数値も変わりません。
 - 連鎖に関節が複数あるとき。太陽電池の部品は、自分自身か、取付の連鎖の祖先で見つけた関節を使います。1 つの面の連鎖に関節が 2 つ以上あるときは、この段階では計算しません。電源の射影が、面と関節を挙げた不足の入力を報告し、どれか 1 つを黙って使うことはありません。熱解析とセンサの視野は、取付の連鎖に沿って親の関節から回転を合成します。
-- 解決。`ResolvedPart.joint` が部品自身の関節を SI で持ちます（`axis` と `track` は書かれたまま、角度と範囲は rad）。単位が読めない、または角度の単位でない角度と範囲は、0 や制限なしとはみなしません。それを使う解析は、その部品を入力不足として示します。書かれていない `angle` は 0、書かれていない `range` は制限なしです。射影は軸と `track` を、有効な形態の機体座標に直します（`fune_projection::pose::to_body`。ほかの方向と同じ）。
-- 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。Op は `SetJoint`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。GUI のコンポーネントのページには「関節」のセクションがあり、足す・編集・外すで、この文字列をそのまま送ります。`fune part show` と `PartRow.joint` が関節を表示します。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。
-- デモ（`fixtures/demo-6u`）。展開式のパドル `SAP_PY` は `sun_tracking` の関節を持ちます。軸 `0 1 0` はパドルの長さの方向（ヒンジから先端へ。部品原点を通る）、`track` は `1 0 0`（セルが向く方向）、範囲は `-90 .. 90 deg` です。`NOMINAL` と `SAFE` は +X を太陽に向けるので、関節は 0° のままです。`MISSION` と `DOWNLINK` はナディア指向で、パドルは太陽の機体座標 X-Z 面内の成分を追います（軸方向の成分は、軸まわりの回転では追えません）。畳んだ `STOWED` 形態は姿勢を置き換え、θ = 0 がその姿勢なので、打ち上げの解析の見出しの結果は変わりません（形態は関節を変えないので、`structure.interference` と `structure.cone_clearance` の可動範囲の走査は、畳んだパドルを範囲いっぱいに回します）。デモの太陽センサは、面が許す限り、パドルが掃く領域と視野から外してあります。`SS_MZ` は −Z の面に、`SS_PX` と `SS_MX` は ±X の面の −Y 側の端にあります。
+- 解決。`ResolvedPart.joint` が部品自身の関節を SI で持ちます（`axis` と `track` は書かれたまま、角度と範囲は rad、角速度の上限は rad/s）。読めない角度・範囲・角速度の上限（単位が違うもの、正でない上限）は、0 や制限なしとはみなしません。それを使う解析は、その部品を入力不足として示します。書かれていない `angle` は 0、書かれていない `range` と `max_rate` は制限なしです。射影は軸と `track` を、有効な形態の機体座標に直します（`fune_projection::pose::to_body`。ほかの方向と同じ）。
+- 読み書き。`fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"] [--max-rate "0.5 deg/s"]` が関節を丸ごと置き換え、`fune part joint <PART> --rm` が外します。範囲は範囲の値と同じ書き方（`min .. max 単位`）です。`--configuration <ID>` か `--mode <ID>` を付けると、そのファイルの `[joint.<PART>]` を書き（`--law` と、`--track` か `--angle`。`--axis`・`--range`・`--max-rate` は拒否します）、`--rm` で消します。部品の関節を外すと、形態とモードに書いたその関節の則も消えます。部品の名前の変更と削除も則に届き、モードを写すと則も写ります。Op は `SetJoint` と `SetJointOverride`（`POST /ops`）で、同じ打った文字列は `POST /ops/from_command`（`part_joint`）でも送れ、どちらも同じファイルになります。GUI のコンポーネントのページには「関節」のセクションがあり、足す・編集・外すで、この文字列をそのまま送ります。`fune part show`、`PartRow.joint`、「関節」のセクションは、関節を、形態とモードの則とともに表示します。GUI ではその則を編集できません。取り消しとやり直しはほかの編集と同じです。表は `[pose]` の次、`[mount_points.*]` の前に書き、`fune fmt` はこの形を保ちます。
+- デモ（`fixtures/demo-6u`）。展開式のパドル `SAP_PY` は `sun_tracking` の関節を持ちます。軸 `0 1 0` はパドルの長さの方向（ヒンジから先端へ。部品原点を通る）、`track` は `1 0 0`（セルが向く方向）、範囲は `-90 .. 90 deg` です。`NOMINAL` と `SAFE` は +X を太陽に向けるので、関節は 0° のままです。`MISSION` と `DOWNLINK` はナディア指向で、パドルは太陽の機体座標 X-Z 面内の成分を追います（軸方向の成分は、軸まわりの回転では追えません）。畳んだ `STOWED` 形態は姿勢を置き換え、θ = 0 がその姿勢なので、打ち上げの解析の見出しの結果は変わりません（デモの `STOWED` は `[joint.SAP_PY]` を書いていないので、`structure.interference` と `structure.cone_clearance` の可動範囲の走査は、畳んだパドルを範囲いっぱいに回します。そこに `fixed` の則を書けば、その角度だけになります）。デモの太陽センサは、面が許す限り、パドルが掃く領域と視野から外してあります。`SS_MZ` は −Z の面に、`SS_PX` と `SS_MX` は ±X の面の −Y 側の端にあります。
 
 ### 7.13 tables/: 時刻ごとの状態の表
 
@@ -2709,6 +2740,8 @@ power = { x = 20, y = 20 }
   ほかのネットの線のすぐそばを平行に走る所 1.5、ほかのネットの線の上で折れる所 40、両端のどちらも含まない枠の中 0.4、
   枠の縁に沿って走る所 3（その内側と外側の 1 マスも）です。同じネットの線の上では 0.9 で、分岐が幹を共有します。すべての線を描いたあと、
   それらを外して 1 本ずつ描き直します。経路の端は端子の点（端子の外向きの縁で、React Flow が線をつなぐ所）です。
+- 中心の無い 3 端子以上のネットには、分岐点を線と同じ色の点で描きます。はじめに端子の位置の中央値に置き、線を描いたあと、
+  線が実際に枝分かれする所（3 方向以上に線が出る所）まで線に沿って移します。描く線の形は変わりません（`branch.ts`）。
 - 見積もりが最小の 6 つの候補について（すべての層の）線を描き、「20 × 経路が見つからなかった線の数 + 1 × 線の交差の数 + 4 ×
   重なりの数 + 2 × 重なった端子の名前の組の数 + 1 × 両端のどちらも含まない枠の中を通る線の数 + 8 × 縦横比のずれ（比の対数の差）+ 0.4 × 折れの数 + 線の長さの合計 / 図の対角線」が最小のものを使います
   （同じ端子または同じネットの線は、交差や重なりとして数えません）。結果は毎回同じです。交差は少ないほうがよいのですが、重なりや
@@ -2792,6 +2825,7 @@ my-sat-design/
 ├── tables/<ID>.csv  tables/<ID>.toml   # tables of states (§7.13)
 ├── tools/<ID>/tool.toml                # your own analyses (§7.14)
 ├── view/
+├── shapes/<名前>.glb            # 部品の形状ファイル。3D 表示だけに使う（`shape_file`）
 ├── results/<name>/               # planned: pinned analysis results (§9; not read)
 ├── exports/                     # output files such as the report tables (§9; not read)
 ├── .github/CODEOWNERS

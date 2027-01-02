@@ -7,14 +7,15 @@
 //! - ケースは既定で解析期間ずっと続けたとして評価する（[`case`]）。
 //! - 最長継続時間を持つモードのケースは、基本のモードの上でその時間だけ続けたときの最悪で判定し直す（[`duration`]）。
 //! - 最長継続時間の評価の開始は、モードの使う時間帯（`when`）・開始の基準（`start`）に従って選ぶ（[`timing`]。指定が無ければ周回内の最悪）。
-//! - モードの並びがあれば、並びに沿って負荷と姿勢則を切り替えた収支を別に出す（[`sequence`]。並びの先頭は蝕の出入りに合わせられる）。
+//! - モードの並びがあれば、並びに沿って負荷と姿勢則・関節の則を切り替えた収支を別に出す（[`sequence`]。並びの先頭は蝕の出入りに合わせられる）。
 //! - 発電に倍率をかけて同じ運用を繰り返し評価する入口（[`ScaledBalance`]）を `power.sizing` の時系列の逆算が使う。
 //! - duty（状態の時間割合）はどれも平均の消費電力として一定にかける（周回内の時間分布は扱わない。結果の `duty` に書く）。
 
 pub use super::battery::EnergyBalanceBattery;
 use super::mode_load::ModeLoadInput;
 use super::solar::{
-    JointAngleSummary, SolarArray, SolarLife, SolarProfile, joint_angle_channels, joint_check,
+    JointAngleSummary, JointLaws, SolarArray, SolarLife, SolarProfile, joint_angle_channels,
+    joint_check,
 };
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check,
@@ -63,9 +64,21 @@ pub struct EnergyBalanceInput {
     /// モードごとの姿勢則（並びと基本のモードの発電に使う）。無いモードは `timeline.attitude`
     #[serde(default)]
     pub mode_attitudes: BTreeMap<String, AttitudeLaw>,
+    /// モードごとの、`array.joints` と違う関節の則（そのモードのケース・並び・基本のモードの発電に使う）。
+    /// 無いモードと、書いていない関節は `array` の則のまま
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mode_joint_laws: BTreeMap<String, JointLaws>,
 }
 
 impl EnergyBalanceInput {
+    /// 太陽電池の組と、モードごとの関節の則の検査。
+    fn validate_array(&self) -> Result<(), AnalysisError> {
+        self.array.validate()?;
+        self.mode_joint_laws
+            .values()
+            .try_for_each(|laws| self.array.validate_laws(laws))
+    }
+
     /// 発電を評価する寿命の時点（省略時は [`SolarLife::default`]）。出力の `life` に載る。
     pub fn life(&self) -> SolarLife {
         self.life.unwrap_or_default()
@@ -324,7 +337,7 @@ impl EnergyBalance {
         let combined = EnergyBalanceBattery::combine(&input.batteries)?;
         let mismatch = combined.mismatch_check();
         let battery = combined.battery;
-        input.array.validate()?;
+        input.validate_array()?;
         input.validate_load_threshold()?;
         super::mode_load::validate(&input.loads)?;
         sequence::validate(input)?;
@@ -335,10 +348,7 @@ impl EnergyBalance {
         let base = duration::BaseMode::new(&ctx)?;
         let mut cases = Vec::with_capacity(input.cases.len());
         for c in &input.cases {
-            let own = match &c.attitude {
-                None => None,
-                Some(law) => Some(profiles.get(law)?),
-            };
+            let own = profiles.case(c)?;
             let own_ctx = own
                 .as_ref()
                 .map(|p| Context::new(input, &battery, p, &profiles, cycle));

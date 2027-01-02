@@ -66,7 +66,7 @@ pub struct ResolvedPart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub root_pose: Option<PoseSi>,
-    /// 1 軸の関節（部品自身の `[joint]`。SI。無ければ None）。形態は姿勢を置き換えるだけで、関節は基準と同じ
+    /// 1 軸の関節（部品自身の `[joint]`。SI。無ければ None）。形態の解決結果では、則がその形態のもの（`Design::joint_in`）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub joint: Option<JointSi>,
@@ -232,6 +232,20 @@ pub struct JointSi {
     pub angle: Option<f64>,
     /// 動ける範囲
     pub range: JointTravel,
+    /// 駆動の角速度の上限
+    pub max_rate: JointRateLimit,
+}
+
+/// 関節の駆動の角速度の上限。書かれていないことと、書かれているのに読めないことを区別する。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum JointRateLimit {
+    /// 書かれていない（制限なし）
+    Unlimited,
+    /// 上限 [rad/s]
+    Limit(f64),
+    /// 書かれているのに読めない（角速度の単位でないか、正の有限の値でない）
+    Unreadable,
 }
 
 /// 関節の動ける範囲。書かれていないことと、書かれているのに読めないことを区別する。

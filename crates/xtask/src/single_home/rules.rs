@@ -54,6 +54,16 @@ pub(super) const RUST_RULES: &[(&str, &[&str], &str)] = &[
         &["crates/app/model/src/design/analysis.rs"],
         "the list of analysis systems (`AnalysisSystem`)",
     ),
+    // 形態・モード・部品のどの関節の則が有効か（解決した設計か `Context::joint` を読む）
+    (
+        ".joint_in(",
+        &[
+            "crates/app/model/src/design/joint_in.rs",
+            "crates/app/model/src/resolve/compute.rs",
+            "crates/app/projection/src/context/joint.rs",
+        ],
+        "which joint law applies (`Design::joint_in`)",
+    ),
     // 並びを変える前の綴り（古い写しが紛れ込んでも見つける）
     (
         "\"power\", \"aocs\"",

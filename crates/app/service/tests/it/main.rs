@@ -29,6 +29,7 @@ mod part_row_judgments;
 mod power_modes;
 mod propellant_load;
 mod propellant_tanks;
+mod report_channels;
 mod report_export;
 mod report_orbit;
 mod report_typst;
