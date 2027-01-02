@@ -9,15 +9,17 @@
 //! | 重力傾斜トルク | 主慣性モーメントの差（最大 − 最小）が最大になる標本の慣性テンソル | 重力傾斜トルクの大きさは主慣性モーメントの差に比例する |
 //! | 空力・太陽輻射圧・推力誤差の腕 | 重心の包絡（軸ごとの最小・最大の箱）の頂点のうち、トルクが最大になる点 | トルクは腕に線形で、凸な関数の最大は頂点で出る |
 //!
-//! 複数の関節は 1 つずつ独立に走査した包絡のうち最悪を取る（組み合わせた極値は探さない。[`super::joint_sweep`]）。
+//! 関節が 2 つ以上あれば、同時に動かした組み合わせの最悪を取る（[`super::joint_combination`]）。
 //! 可動の関節が無い設計の値は見出しのまま（固定の関節は、見出しが書かれた角度に置く）で、入力にもメモを足さない。
 //! どの関節のどの角度の値を使ったかは [`AttitudeJointNotes`] が持ち、判定文（情報）は [`inertia_check`]・[`disturbance_checks`] が作る。
 
 mod checks;
 
 use super::MassPropertiesSummary;
+use super::joint_combination::MassPropertiesCombination;
 use super::joint_sweep::{MassPropertiesJointSweep, spread};
 use crate::structure::external_geometry::BodyAxis;
+use crate::structure::joint_range::JointAngle;
 use sat_astro::math::{Mat3, Vec3};
 use sat_units::typed::{Angle, Qty};
 use serde::{Deserialize, Serialize};
@@ -126,6 +128,10 @@ pub struct EnvelopeUse {
     pub axis: Option<BodyAxis>,
     /// その値が出た関節の角度 [rad]
     pub angle: Qty<Angle>,
+    /// 同じ姿勢で、書かれた姿勢から動いているほかの関節（関節を組み合わせた値のとき）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<JointAngle>>"))]
+    pub with: Vec<JointAngle>,
     /// 使った値（慣性・差は kg·m²、重心は m）
     pub worst: f64,
     /// 書かれた姿勢の値（同じ単位）
@@ -137,8 +143,12 @@ pub struct EnvelopeUse {
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct AttitudeJointNotes {
-    /// 走査した関節の数（2 つ以上なら、組み合わせた極値を探していない注意を足す）
+    /// 走査した関節の数
     pub swept_joints: u32,
+    /// 関節を組み合わせて探したときの、組み合わせの格子の刻み（関節が 1 つなら無い）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub combined_step: Option<Qty<Angle>>,
     /// 書かれた姿勢の値と違う値を使った量
     pub uses: Vec<EnvelopeUse>,
 }
@@ -174,11 +184,13 @@ fn differs(worst: f64, written: f64) -> bool {
     (worst - written).abs() > SAME * worst.abs().max(written.abs())
 }
 
-/// 書かれた姿勢の質量特性 `reference` と関節ごとの走査から、姿勢の解析が仮定する質量特性を求める。
+/// 書かれた姿勢の質量特性 `reference` と可動範囲の走査から、姿勢の解析が仮定する質量特性を求める。
+/// 関節を組み合わせた結果 `combined` があれば（関節が 2 つ以上）それを使い、無ければ関節ごとの走査 `sweeps` を使う。
 /// 走査が空（関節が無い）なら書かれた姿勢の値のまま。
 pub fn attitude_mass_properties(
     reference: &MassPropertiesSummary,
     sweeps: &[MassPropertiesJointSweep],
+    combined: Option<&MassPropertiesCombination>,
 ) -> AttitudeMassProperties {
     let mut out = AttitudeMassProperties {
         slew_inertia: reference.inertia,
@@ -190,18 +202,27 @@ pub fn attitude_mass_properties(
         return out;
     }
     out.notes.swept_joints = sweeps.len() as u32;
+    out.notes.combined_step = combined.map(|c| c.angle_step);
     let mut range = CenterOfMassRange {
         written: reference.center_of_mass,
         min: reference.center_of_mass,
         max: reference.center_of_mass,
     };
     for axis in BodyAxis::ALL {
-        if let Some(u) = largest_inertia(reference, sweeps, axis) {
+        let inertia = match combined {
+            Some(c) => combined_inertia(reference, c, axis),
+            None => largest_inertia(reference, sweeps, axis),
+        };
+        if let Some(u) = inertia {
             set_diagonal(&mut out.slew_inertia, axis, u.worst);
             out.notes.uses.push(u);
         }
         for pick_min in [true, false] {
-            if let Some(u) = extreme_centre(reference.center_of_mass, sweeps, axis, pick_min) {
+            let centre = match combined {
+                Some(c) => combined_centre(reference.center_of_mass, c, axis, pick_min),
+                None => extreme_centre(reference.center_of_mass, sweeps, axis, pick_min),
+            };
+            if let Some(u) = centre {
                 set_component(
                     if pick_min {
                         &mut range.min
@@ -216,7 +237,11 @@ pub fn attitude_mass_properties(
         }
     }
     out.center_of_mass = Some(range);
-    if let Some((u, tensor)) = widest_spread(reference, sweeps) {
+    let spread = match combined {
+        Some(c) => combined_spread(reference, c),
+        None => widest_spread(reference, sweeps),
+    };
+    if let Some((u, tensor)) = spread {
         out.gravity_gradient_inertia = tensor;
         out.notes.uses.push(u);
     }
@@ -254,6 +279,7 @@ fn largest_inertia(
         quantity: EnvelopeQuantity::Inertia,
         axis: Some(axis),
         angle: Qty::from_raw(component(s.inertia_diagonal.max_angle, axis)),
+        with: Vec::new(),
         worst: value(s),
         written,
     })
@@ -289,6 +315,7 @@ fn extreme_centre(
             if pick_min { e.min_angle } else { e.max_angle },
             axis,
         )),
+        with: Vec::new(),
         worst: value(s),
         written: base,
     })
@@ -315,12 +342,115 @@ fn widest_spread(
                 quantity: EnvelopeQuantity::PrincipalSpread,
                 axis: None,
                 angle: w.angle,
+                with: Vec::new(),
                 worst,
                 written,
             },
             w.inertia,
         )
     })
+}
+
+/// 組み合わせで見つけた値の記録。値が書かれた姿勢と違うなら、角度が 0 でない関節が少なくとも 1 つある
+/// （どれも 0 なら書かれた姿勢そのものなので `None`）。
+fn combined_use(
+    c: &MassPropertiesCombination,
+    angles: &[Qty<Angle>],
+    (quantity, axis): (EnvelopeQuantity, Option<BodyAxis>),
+    (worst, written): (f64, f64),
+) -> Option<EnvelopeUse> {
+    let mut turned = c
+        .joints
+        .iter()
+        .zip(angles)
+        .filter(|(_, a)| a.value() != 0.0)
+        .map(|(j, a)| JointAngle {
+            joint: j.clone(),
+            angle: *a,
+        });
+    let first = turned.next()?;
+    Some(EnvelopeUse {
+        joint: first.joint,
+        quantity,
+        axis,
+        angle: first.angle,
+        with: turned.collect(),
+        worst,
+        written,
+    })
+}
+
+/// [`largest_inertia`] の、関節を組み合わせたもの。
+fn combined_inertia(
+    reference: &MassPropertiesSummary,
+    c: &MassPropertiesCombination,
+    axis: BodyAxis,
+) -> Option<EnvelopeUse> {
+    let i = axis as usize;
+    let written = reference.inertia.m[i][i];
+    let worst = component(c.inertia_diagonal.max, axis);
+    differs(worst, written)
+        .then(|| {
+            combined_use(
+                c,
+                &c.inertia_diagonal.max_angles[i],
+                (EnvelopeQuantity::Inertia, Some(axis)),
+                (worst, written),
+            )
+        })
+        .flatten()
+}
+
+/// [`extreme_centre`] の、関節を組み合わせたもの。
+fn combined_centre(
+    written: Vec3,
+    c: &MassPropertiesCombination,
+    axis: BodyAxis,
+    pick_min: bool,
+) -> Option<EnvelopeUse> {
+    let range = &c.center_of_mass;
+    let (value, angles, quantity) = if pick_min {
+        (
+            range.min,
+            &range.min_angles,
+            EnvelopeQuantity::CentreOfMassMin,
+        )
+    } else {
+        (
+            range.max,
+            &range.max_angles,
+            EnvelopeQuantity::CentreOfMassMax,
+        )
+    };
+    let (worst, written) = (component(value, axis), component(written, axis));
+    differs(worst, written)
+        .then(|| {
+            combined_use(
+                c,
+                &angles[axis as usize],
+                (quantity, Some(axis)),
+                (worst, written),
+            )
+        })
+        .flatten()
+}
+
+/// [`widest_spread`] の、関節を組み合わせたもの。
+fn combined_spread(
+    reference: &MassPropertiesSummary,
+    c: &MassPropertiesCombination,
+) -> Option<(EnvelopeUse, Mat3)> {
+    let written = spread(reference.principal_moments);
+    let s = &c.largest_principal_spread;
+    let worst = s.spread.value();
+    if !differs(worst, written) {
+        return None;
+    }
+    let kind = (EnvelopeQuantity::PrincipalSpread, None);
+    Some((
+        combined_use(c, &s.angles, kind, (worst, written))?,
+        s.inertia,
+    ))
 }
 
 #[cfg(test)]

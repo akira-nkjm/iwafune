@@ -2,7 +2,7 @@
 //! 可動範囲での重心と主慣性モーメントの範囲の表はケースによらない 1 つ。角度の時間変化の図はケースごとに 1 枚。
 //! 定義は設計の `[joint]`（書かれた文字列）、使う角度は `power.orbit_generation` の `joint_angles`、図は同じ解析の時系列
 //! （`joint:<部品>`）、範囲は
-//! `structure.mass_properties` の `joint_sweeps` の型付きの出力をそのまま使う（ここで物理は再計算しない）。
+//! `structure.mass_properties` の `joint_sweeps` と `joint_combination` の型付きの出力をそのまま使う（ここで物理は再計算しない）。
 //! 関節が 1 つも無い設計は、既定の項目に入らない（`has_joints`）。明示して頼まれたときは「算出できません」の注記つきで出す。
 
 use super::column::{display, label_of};
@@ -21,7 +21,7 @@ use fune_report::model::{Align, Cell, Column, Row, RowStyle, Table};
 use sat_analysis::power::orbit_generation::{OrbitGeneration, OrbitGenerationOutput};
 use sat_analysis::spec::ChannelKind;
 use sat_analysis::structure::mass_properties::{
-    MassProperties, MassPropertiesEnvelope, MassPropertiesJointSweep,
+    MassProperties, MassPropertiesCombination, MassPropertiesEnvelope, MassPropertiesJointSweep,
 };
 use sat_astro::orbit::Cycle;
 use sat_units::parse_unit;
@@ -305,6 +305,9 @@ pub(super) fn build_mass(ctx: &Ctx, out: &mut Out) -> Result<()> {
     for sweep in &output.joint_sweeps {
         rows.extend(sweep_rows(ctx, sweep));
     }
+    if let Some(c) = &output.joint_combination {
+        rows.extend(combination_rows(ctx, c));
+    }
     if rows.is_empty() {
         // 走査する関節が無い（固定の関節だけ）
         let reason = "no joint with a range to sweep";
@@ -360,13 +363,9 @@ fn sweep_rows(ctx: &Ctx, s: &MassPropertiesJointSweep) -> Vec<Row> {
         style: RowStyle::Group,
         cells: vec![Cell::text(heading)],
     }];
-    let row = |label: String, lo: String, hi: String| Row {
-        style: RowStyle::Body,
-        cells: vec![Cell::text(label), Cell::text(lo), Cell::text(hi)],
-    };
     for (k, axis) in ["x", "y", "z"].into_iter().enumerate() {
         let (lo, hi) = component(&s.center_of_mass, k);
-        rows.push(row(
+        rows.push(range_row(
             tr(ctx.lang, Text::JointCentreOfMass, &[axis]),
             display(lo, "Length"),
             display(hi, "Length"),
@@ -374,7 +373,7 @@ fn sweep_rows(ctx: &Ctx, s: &MassPropertiesJointSweep) -> Vec<Row> {
     }
     for k in 0..3 {
         let (lo, hi) = component(&s.principal_moments, k);
-        rows.push(row(
+        rows.push(range_row(
             tr(
                 ctx.lang,
                 Text::JointPrincipalMoment,
@@ -384,12 +383,52 @@ fn sweep_rows(ctx: &Ctx, s: &MassPropertiesJointSweep) -> Vec<Row> {
             display(hi, "MomentOfInertia"),
         ));
     }
-    rows.push(row(
+    rows.push(range_row(
         t(ctx.lang, Text::JointPrincipalChange).to_owned(),
         String::new(),
         super::column::percent_number(s.principal_change.value()) + " %",
     ));
     rows
+}
+
+/// 複数の関節を同時に動かした範囲の行（見出しの行と、重心の 3 成分・機体の軸まわりの慣性モーメント）。
+fn combination_rows(ctx: &Ctx, c: &MassPropertiesCombination) -> Vec<Row> {
+    let names: Vec<String> = c.joints.iter().map(|id| part_name(ctx, id)).collect();
+    let heading = tr(
+        ctx.lang,
+        Text::JointsCombined,
+        &[
+            &names.join(", "),
+            &c.samples.to_string(),
+            &display(c.angle_step.value(), "Angle"),
+        ],
+    );
+    let mut rows = vec![Row {
+        style: RowStyle::Group,
+        cells: vec![Cell::text(heading)],
+    }];
+    for (label, range, dimension) in [
+        (Text::JointCentreOfMass, &c.center_of_mass, "Length"),
+        (Text::JointInertia, &c.inertia_diagonal, "MomentOfInertia"),
+    ] {
+        let (lo, hi) = (range.min, range.max);
+        for (axis, lo, hi) in [("x", lo.x, hi.x), ("y", lo.y, hi.y), ("z", lo.z, hi.z)] {
+            rows.push(range_row(
+                tr(ctx.lang, label, &[axis]),
+                display(lo, dimension),
+                display(hi, dimension),
+            ));
+        }
+    }
+    rows
+}
+
+/// 量の名前と、最小・最大の行。
+fn range_row(label: String, lo: String, hi: String) -> Row {
+    Row {
+        style: RowStyle::Body,
+        cells: vec![Cell::text(label), Cell::text(lo), Cell::text(hi)],
+    }
 }
 
 /// 包絡線の k 番目の成分の最小と最大。

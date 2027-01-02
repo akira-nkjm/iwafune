@@ -840,7 +840,7 @@ M=\sum_im_i,\qquad
 | `dry`、`bol`、`eol` | kg、m、kg·m² | 総質量、重心、テンソル、主慣性モーメントと主軸 |
 | `tanks[]` | kg、m | 推薬の点質量ごとの `bol`、`eol`、`position` |
 | `com_shift` | m | BOL と EOL の重心の距離 |
-| `joint_sweeps` | m、kg·m²、rad | `dry`、`bol`、`eol` のそれぞれで、関節ごとの可動範囲にわたる重心と主慣性モーメントの範囲（`structure.mass_properties` と同じ）。関節に動かされる部品の上のタンクは、推薬も一緒に動きます。それぞれに、主慣性モーメントの差が最大の標本 `largest_principal_spread` も載ります。関節を持つ部品がなければ出力に出ません |
+| `joint_sweeps` | m、kg·m²、rad | `dry`、`bol`、`eol` のそれぞれで、関節ごとの可動範囲にわたる重心と主慣性モーメントの範囲（`structure.mass_properties` と同じ）。関節に動かされる部品の上のタンクは、推薬も一緒に動きます。それぞれに、主慣性モーメントの差が最大の標本 `largest_principal_spread` も載ります。関節が複数あれば、`dry_combination`、`bol_combination`、`eol_combination` に、関節を同時に動かした範囲が入ります（`structure.mass_properties` の `joint_combination`）。関節を持つ部品がなければ出力に出ません |
 
 ### 検査と判定
 
@@ -851,6 +851,7 @@ M=\sum_im_i,\qquad
 | `tank_position` | — | — | タンクが質量特性の項目にない |
 | `unloading_propellant` | — | — | RCS でのアンロードの推薬に計算できない分がある（`propulsion.propellant` の検査を参照）。積載量を書いていなければ、積載質量にその分が入っていない。`propellant_mass` を書いてあれば積載質量は決まっているが、寿命末期の残量を確かめられない |
 | `joint_envelope_dry`、`_bol`、`_eol` | — | — | —（判定は `ok`。関節ごとの範囲、サンプル数、主慣性モーメントの最大の変化） |
+| `joint_envelope_combined_dry`、`_bol`、`_eol` | — | — | —（関節が複数のとき、判定は `ok`。関節を同時に動かした結果と、組み合わせの刻み） |
 
 ### 計算例
 
@@ -867,7 +868,7 @@ M=\sum_im_i,\qquad
 
 ### 限界
 
-点質量のモデルは流体の分布、スロッシング、充填形状の変化を扱いません。タンク本体は乾燥側の項目に入っていて、タンクの推薬自身の慣性はありません。関節の範囲は `structure.mass_properties` と同じ関数が求めます（推薬の点質量を足し、タンクと一緒に動かします）。関節は 1 つずつ走査し、`fixed` の関節は書かれた角度で適用し、刻みの誤差の上限もそちらに書いたとおりです。
+点質量のモデルは流体の分布、スロッシング、充填形状の変化を扱いません。タンク本体は乾燥側の項目に入っていて、タンクの推薬自身の慣性はありません。関節の範囲は `structure.mass_properties` と同じ関数が求めます（推薬の点質量を足し、タンクと一緒に動かします）。関節は 1 つずつ走査し、複数あれば組み合わせても探します。`fixed` の関節は書かれた角度で適用し、刻みの誤差もそちらに書いたとおりです。
 
 ### 検証とソース
 

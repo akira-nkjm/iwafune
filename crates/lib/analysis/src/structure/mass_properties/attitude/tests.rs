@@ -7,7 +7,7 @@ use crate::aocs::slew_time::{SlewTime, SlewTimeInput};
 use crate::aocs::wheels::RwWheel;
 use crate::spec::Analysis;
 use crate::structure::mass_properties::{
-    MassPropertiesItem, MassPropertiesJoint, joint_sweeps, mass_properties,
+    MassPropertiesItem, MassPropertiesJoint, joint_combination, joint_sweeps, mass_properties,
 };
 use std::f64::consts::FRAC_PI_2;
 
@@ -52,7 +52,7 @@ fn basis(joints: &[MassPropertiesJoint]) -> (MassPropertiesSummary, AttitudeMass
     let items = items();
     let summary = mass_properties(&items).unwrap();
     let sweeps = joint_sweeps(&items, joints).unwrap();
-    let b = attitude_mass_properties(&summary, &sweeps);
+    let b = attitude_mass_properties(&summary, &sweeps, None);
     (summary, b)
 }
 
@@ -264,7 +264,7 @@ fn a_joint_that_changes_nothing_says_so() {
     ];
     let summary = mass_properties(&items).unwrap();
     let sweeps = joint_sweeps(&items, &[joint()]).unwrap();
-    let b = attitude_mass_properties(&summary, &sweeps);
+    let b = attitude_mass_properties(&summary, &sweeps, None);
     assert!(b.notes.uses.is_empty());
     assert_eq!(b.slew_inertia.m, summary.inertia.m);
     let c = inertia_check(&b.notes);
@@ -272,14 +272,15 @@ fn a_joint_that_changes_nothing_says_so() {
     assert!(c[0].message.contains("does not change"), "{}", c[0].message);
 }
 
-/// 2 つの関節: 関節ごとの包絡のうち最悪の値を使い、組み合わせた極値を探していない注意を足す。
+/// 2 つの関節: 組み合わせた最悪の値を使い、角度は 2 つとも、刻みは注記に出す。
+/// 板と同じ向き（+x）に 0.5 kg の `boom` を置くと、x 軸まわりの慣性の最大は、2 つが y 軸上で反対を向くとき。
 #[test]
-fn several_joints_take_the_worst_and_say_the_combination_is_not_searched() {
+fn several_joints_take_the_worst_of_the_combinations() {
     let mut items = items();
     items.push(item(
         "boom",
         0.5,
-        Vec3::new(0.0, 1.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
         Vec3::new(0.1, 0.1, 0.1),
         &["swing"],
     ));
@@ -290,13 +291,31 @@ fn several_joints_take_the_worst_and_say_the_combination_is_not_searched() {
         pivot: Vec3::ZERO,
         range: None,
     };
-    let sweeps = joint_sweeps(&items, &[joint(), swing]).unwrap();
-    assert_eq!(sweeps.len(), 2);
-    let b = attitude_mass_properties(&summary, &sweeps);
-    assert_eq!(b.notes.swept_joints, 2);
-    // 慣性 x の最大は、板（2 m の腕、1 kg）の関節の値以上
-    let single = attitude_mass_properties(&summary, &sweeps[..1]);
-    assert!(b.slew_inertia.m[0][0] >= single.slew_inertia.m[0][0]);
-    let c = disturbance_checks(&b.notes);
-    assert!(c.iter().any(|c| c.key == "joint_envelope_combined"));
+    let joints = [joint(), swing];
+    let sweeps = joint_sweeps(&items, &joints).unwrap();
+    let combined = joint_combination(&items, &joints).unwrap();
+    let alone = attitude_mass_properties(&summary, &sweeps, None);
+    let b = attitude_mass_properties(&summary, &sweeps, combined.as_ref());
+    // Σ m y² − M ȳ²: 板 y = 2、boom y = −1 → 4 + 0.5 − (2 − 0.5)²/10.5。片方だけでは 4 − 4/10.5
+    let gain = b.slew_inertia.m[0][0] - alone.slew_inertia.m[0][0];
+    close(gain, (4.5 - 2.25 / 10.5) - (4.0 - 4.0 / 10.5));
+    let used = b
+        .notes
+        .uses
+        .iter()
+        .find(|u| u.quantity == EnvelopeQuantity::Inertia && u.axis == Some(BodyAxis::X))
+        .unwrap();
+    assert_eq!((used.joint.as_str(), used.with.len()), ("drive", 1));
+    close(
+        (used.angle.value() - used.with[0].angle.value()).abs(),
+        std::f64::consts::PI,
+    );
+    for checks in [inertia_check(&b.notes), disturbance_checks(&b.notes)] {
+        let c = checks
+            .iter()
+            .find(|c| c.key == "joint_envelope_combined")
+            .expect("note");
+        assert!(c.message.contains("moved together"), "{}", c.message);
+        assert!(checks[0].message.contains("with joint `swing`"));
+    }
 }

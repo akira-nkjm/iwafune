@@ -12,7 +12,9 @@ use crate::spec::{
 use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Mat3, Quat, Vec3};
 pub mod attitude;
+pub mod joint_combination;
 pub mod joint_sweep;
+pub use joint_combination::{MassPropertiesCombination, combination_check, joint_combination};
 pub use joint_sweep::{
     MassPropertiesEnvelope, MassPropertiesJoint, MassPropertiesJointSweep, MassPropertiesSpread,
     joint_sweeps, sweep_checks,
@@ -174,6 +176,10 @@ pub struct MassPropertiesOutput {
         ts(optional, as = "Option<Vec<MassPropertiesJointSweep>>")
     )]
     pub joint_sweeps: Vec<MassPropertiesJointSweep>,
+    /// 複数の関節を同時に動かしたときの範囲。質量を動かす関節が 1 つ以下なら出力に出さない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_combination: Option<MassPropertiesCombination>,
 }
 
 /// 質量特性。
@@ -205,12 +211,15 @@ impl Analysis for MassProperties {
             .collect();
         let mut checks = checks(input, &summary)?;
         let joint_sweeps = joint_sweeps(&input.items, &input.joints)?;
+        let joint_combination = joint_combination(&input.items, &input.joints)?;
         checks.extend(sweep_checks(&joint_sweeps, None));
+        checks.extend(joint_combination.iter().map(|c| combination_check(c, None)));
         Ok(MassPropertiesOutput {
             summary,
             items,
             checks,
             joint_sweeps,
+            joint_combination,
         })
     }
 }

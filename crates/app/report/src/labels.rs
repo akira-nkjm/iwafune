@@ -161,6 +161,8 @@ pub enum Text {
     JointSmallest,
     JointLargest,
     JointSwept,
+    JointsCombined,
+    JointInertia,
     JointCentreOfMass,
     JointPrincipalMoment,
     JointPrincipalChange,
@@ -434,6 +436,14 @@ fn pair(t: Text) -> (&'static str, &'static str) {
         JointSwept => (
             "{} を {} 点で走査（刻み {}）",
             "{} swept over {} samples (step {})",
+        ),
+        JointsCombined => (
+            "{} を同時に動かした {} 姿勢（組み合わせの刻み {}）",
+            "{} moved together in {} poses (combinations every {})",
+        ),
+        JointInertia => (
+            "機体の {} 軸まわりの慣性モーメント",
+            "Moment of inertia about the body {} axis",
         ),
         JointCentreOfMass => ("重心 {}（機体座標系）", "Centre of mass {} (body frame)"),
         JointPrincipalMoment => (

@@ -840,7 +840,7 @@ The last term is the parallel-axis theorem. The principal moments and axes come 
 | `dry`, `bol`, `eol` | kg, m, kg·m² | Total mass, centre of mass, tensor, principal moments and axes |
 | `tanks[]` | kg, m | `bol`, `eol` and `position` of each propellant point mass |
 | `com_shift` | m | Distance between the BOL and EOL centres of mass |
-| `joint_sweeps` | m, kg·m², rad | `dry`, `bol` and `eol`: for each joint, the envelope of the centre of mass and the principal moments over its range, as in `structure.mass_properties`. A tank on a jointed part carries its propellant with it. Each also carries `largest_principal_spread`, the sample with the largest difference of principal moments. Absent when no part has a joint |
+| `joint_sweeps` | m, kg·m², rad | `dry`, `bol` and `eol`: for each joint, the envelope of the centre of mass and the principal moments over its range, as in `structure.mass_properties`. A tank on a jointed part carries its propellant with it. Each also carries `largest_principal_spread`, the sample with the largest difference of principal moments. With several joints, `dry_combination`, `bol_combination` and `eol_combination` give the envelope with the joints moved together (`joint_combination` of `structure.mass_properties`). Absent when no part has a joint |
 
 ### Checks and verdicts
 
@@ -851,6 +851,7 @@ There is no mass-property limit here.
 | `tank_position` | — | — | A tank is not among the mass-properties items |
 | `unloading_propellant` | — | — | Some RCS unloading propellant [cannot be computed](#propulsionpropellant--propellant). Without a written load the loaded mass lacks it; with a written `propellant_mass` the loaded mass is known, but the propellant left at the end of life is not confirmed |
 | `joint_envelope_dry`, `_bol`, `_eol` | — | — | — (verdict `ok`: the range, the samples and the largest change of a principal moment, per joint) |
+| `joint_envelope_combined_dry`, `_bol`, `_eol` | — | — | — (verdict `ok`, with several joints: the result with the joints moved together and the step of the combinations) |
 
 ### Worked example
 
@@ -867,7 +868,7 @@ The program prints these masses and $y$ values.
 
 ### Limits
 
-The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own. The joint envelope is the one of `structure.mass_properties` (the same function, with the propellant points added, which move with their tank): joints are swept one at a time, a `fixed` joint is applied at its angle, and the step error is bounded as described there.
+The point-mass model omits the fluid distribution, slosh and the change of the fill geometry. The tank hardware is part of the dry items, and a tank's propellant has no inertia of its own. The joint envelope is the one of `structure.mass_properties` (the same function, with the propellant points added, which move with their tank): each joint is swept alone and several joints also in combination, a `fixed` joint is applied at its angle, and the step error is as described there.
 
 ### Verification and source
 

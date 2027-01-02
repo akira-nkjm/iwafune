@@ -3,6 +3,7 @@
 use super::{AttitudeJointNotes, EnvelopeQuantity, EnvelopeUse};
 use crate::spec::{Check, Verdict, quantity_text};
 use crate::structure::external_geometry::BodyAxis;
+use crate::structure::joint_range::combination_step_text;
 use sat_units::typed::{Angle, Length, MomentOfInertia};
 
 fn axis_name(axis: Option<BodyAxis>) -> &'static str {
@@ -26,11 +27,23 @@ fn use_text(u: &EnvelopeUse) -> String {
             quantity_text::<Length>(u.written),
         ),
     };
+    let others: String = u
+        .with
+        .iter()
+        .map(|j| {
+            format!(
+                " with joint `{}` at {}",
+                j.joint,
+                quantity_text::<Angle>(j.angle.value())
+            )
+        })
+        .collect();
     format!(
-        "{} (joint `{}` at {}; written pose {})",
+        "{} (joint `{}` at {}{}; written pose {})",
         worst,
         u.joint,
         quantity_text::<Angle>(u.angle.value()),
+        others,
         written
     )
 }
@@ -43,14 +56,17 @@ fn list(uses: &[&EnvelopeUse], head: impl Fn(&EnvelopeUse) -> String) -> String 
 }
 
 fn combined(notes: &AttitudeJointNotes) -> Option<Check> {
-    (notes.swept_joints > 1).then(|| {
-        Check::new(
-            "joint_envelope_combined",
-            "Joints swept one at a time",
-            Verdict::Ok,
-            "Each joint is swept alone with the other joints at the written pose, and the worst of the joints is used; the combined extremes of several joints are not searched",
-        )
-    })
+    let step = notes.combined_step?.value();
+    Some(Check::new(
+        "joint_envelope_combined",
+        "Joints combined",
+        Verdict::Ok,
+        format!(
+            "The values are the worst with {} joints moved together. {}",
+            notes.swept_joints,
+            combination_step_text(step)
+        ),
+    ))
 }
 
 fn of<'a>(notes: &'a AttitudeJointNotes, kinds: &[EnvelopeQuantity]) -> Vec<&'a EnvelopeUse> {

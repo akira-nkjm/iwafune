@@ -40,6 +40,7 @@ Where is the spacecraft's centre of mass and how is its inertia distributed abou
 | Boxes, poses | Box inertia, parallel axis (1) | Centre of mass $\mathbf r_{\mathrm{cm}}$ | |
 | Mass cap | Principal axes | Inertia $\mathbf J$, principal moments | |
 | Joints, ranges | Sweep over the range (1a) | Envelope over each joint range | `joint_envelope` |
+| | Angle combinations | Envelope with several joints moved together | `joint_envelope_combined` |
 
 ### Inputs
 
@@ -80,7 +81,9 @@ Masses and box sides must be 0 or more and the total mass positive. The principa
 \mathbf r_{\mathrm{cm}}(\theta),\quad J_{xx}(\theta),J_{yy}(\theta),J_{zz}(\theta),\quad \lambda_1(\theta)\le\lambda_2(\theta)\le\lambda_3(\theta)\tag{1a}
 ```
 
-over a grid of angles that includes both ends of the range, with a step no larger than $h_{\max}=5°$ (a full turn has 73 samples). The envelope is the minimum and maximum of each coordinate of $\mathbf r_{\mathrm{cm}}$, of each diagonal term of $\mathbf J$ and of each sorted principal moment (the $k$-th smallest with the $k$-th smallest), with the angle at which it occurs (to the step). The written pose is always part of the envelope, whatever the range. Joints are swept one at a time, with the others at the written pose; the combined extremes of several joints are not searched (a note says so).
+over a grid of angles that includes both ends of the range, with a step no larger than $h_{\max}=5°$ (a full turn has 73 samples). The envelope is the minimum and maximum of each coordinate of $\mathbf r_{\mathrm{cm}}$, of each diagonal term of $\mathbf J$ and of each sorted principal moment (the $k$-th smallest with the $k$-th smallest), with the angle at which it occurs (to the step). The written pose is always part of the envelope, whatever the range. This sweep turns each joint alone, with the others at the written pose.
+
+*Several joints together.* When more than one joint moves a mass, the analysis also evaluates (1) with the joints turned together, and reports the extremes in `joint_combination`. The parts moved by the same joints are first merged into one rigid body. Its motion is the composition of the joints of its mount chain, child first and then parent, $\mathbf T=\mathbf T_{\mathrm{parent}}(\theta_p)\,\mathbf T_{\mathrm{child}}(\theta_c)$. The candidates are the written pose, every pose of the sweep of each joint, and every combination of the angles of those sweeps, so the combined envelope is never narrower than the envelope of a single joint. The number of combinations is limited to 20 000. Two full turns at 5° fit (5 329). If the product is larger, the angles of every joint are thinned by the same factor, both ends kept. From the worst pose found for each quantity the search then moves one joint at a time over all its 5° angles until nothing improves. A thinned grid can miss an extreme that lies between its points, and the check gives its step.
 
 *Step error.* For a rigid part turning about a fixed axis, each coordinate of $\mathbf r_{\mathrm{cm}}$ is a trigonometric polynomial of degree 1 in $\theta$ and each component of $\mathbf J$ one of degree 2 (constant, $\cos\theta,\sin\theta$ for the centre of mass; also $\cos2\theta,\sin2\theta$ for the inertia). The nearest sample to a true extremum is within $h/2$ of it, and Bernstein's inequality $\lVert T''\rVert\le n^2\lVert T\rVert$ bounds the curvature there, so a sampled extremum misses the true one by at most $n^2Ah^2/8$, with $A$ the half-range of that quantity over a full turn ($n=1$ for $\mathbf r_{\mathrm{cm}}$, $n=2$ for $J$; for $h=5°$ the centre-of-mass bound is $9.5\times10^{-4}A$ and the inertia bound is $3.8\times10^{-3}A$). A principal moment is an eigenvalue, so Weyl's inequality makes it Lipschitz in $\theta$ with the constant $\lVert\mathbf J'\rVert_2\le2\max_\theta\lVert\mathbf J(\theta)-\mathbf J(0)\rVert_2$, and the error is at most $\max_\theta\lVert\mathbf J(\theta)-\mathbf J(0)\rVert_2\,h$ (a crossing of two moments is a kink, so no second-order bound exists). The test below checks all three against a 0.05° sweep.
 
@@ -92,6 +95,7 @@ over a grid of angles that includes both ends of the range, with a step no large
 | `items` | kg, 1, kg·m² | Group mass, fraction of total and contribution about the spacecraft centre |
 | `checks` | kg or 1 | Applicable mass and position checks |
 | `joint_sweeps[]` | m, kg·m², rad, 1 | Per joint with a mass on it: the range, `samples`, `angle_step`, and the envelope (`min`, `max`, `min_angle`, `max_angle`) of `center_of_mass`, `inertia_diagonal` and `principal_moments`, and `principal_change`, the largest of (max − min) / written-pose value over the three principal moments, and `largest_principal_spread`, the sample with the largest difference between the largest and smallest principal moment (`spread`, its `angle` and its inertia tensor `inertia`; the written pose is a candidate). Absent when no part has a joint |
+| `joint_combination` | m, kg·m², rad | With several joints that move a mass: `joints`, the number of poses `samples`, the grid step `angle_step`, and the envelope (`min`, `max`, `min_angles`, `max_angles`: one angle per joint in the order of `joints`) of `center_of_mass` and `inertia_diagonal`, and `largest_principal_spread` (`spread`, `angles`, `inertia`). Absent otherwise |
 
 ### Checks and verdicts
 
@@ -101,7 +105,7 @@ over a grid of angles that includes both ends of the range, with a step no large
 | Centre-of-mass box (library, optional) | Smallest of half-extent / absolute offset − 1 over axes with nonzero offset | An offset beyond its half-extent | — |
 
 | `joint_envelope` (one per joint) | — | — | — (verdict `ok`: it reports the range, the samples, the largest change of a principal moment and of the centre of mass) |
-| `joint_envelope_combined` | — | — | — (verdict `ok`: with several joints, says that they are swept one at a time) |
+| `joint_envelope_combined` | — | — | — (verdict `ok`: with several joints, the number of poses, the range of the centre of mass, the largest difference of principal moments and the step of the combinations) |
 
 `mass` is the only check that can fail; the joint checks are information. Neither joint check exists for a design without a joint.
 
@@ -132,7 +136,7 @@ For `BUS_FRAME` the offset is $\mathbf d=(-0.001237203,-0.006576154,0.002667087)
 - Box dimensions do not capture non-uniform mass distribution, internal cavities or offsets of a part's centre of mass.
 - Repeated copies at one point omit their physical spacing.
 - Products of inertia are exact for the boxes but only as good as each box's placement.
-- The envelope is for rigid parts turning about one axis through the part origin, with the step error above. Several joints are swept one at a time, not in combination. A `fixed` joint is applied at its `angle` in both the headline and the envelope (the law in effect: of the configuration, else of the case's mode, else of the part); a `sun_tracking` joint is at $\theta=0$ in the headline. The launch analyses take the placement of the launch configuration (or the base placement) and turn no part by a joint, because deployables are held down at launch. How the natural frequencies of the deployed spacecraft change with a joint angle is out of scope. A joint reaches them only through the propellant mass, when they compute the tank loads from the maneuvers (no written load) and an RCS thruster names a tank: the unloading propellant comes from `aocs.rw_unloading`, which applies the `fixed` angles. The AOCS analyses take their worst case from this envelope, not from the headline (see [aocs.md](aocs.md)).
+- The envelope is for rigid parts turning about one axis through the part origin, and its stated error is the one of the grid step. Several joints are also searched in combination. When their number makes the grid coarser than 5°, the refinement finds the extreme near the best grid point, not necessarily the largest over all angles. A `fixed` joint is applied at its `angle` in both the headline and the envelope (the law in effect: of the configuration, else of the case's mode, else of the part); a `sun_tracking` joint is at $\theta=0$ in the headline. The launch analyses take the placement of the launch configuration (or the base placement) and turn no part by a joint, because deployables are held down at launch. How the natural frequencies of the deployed spacecraft change with a joint angle is out of scope. A joint reaches them only through the propellant mass, when they compute the tank loads from the maneuvers (no written load) and an RCS thruster names a tank: the unloading propellant comes from `aocs.rw_unloading`, which applies the `fixed` angles. The AOCS analyses take their worst case from this envelope, not from the headline (see [aocs.md](aocs.md)).
 
 ### Verification and source
 

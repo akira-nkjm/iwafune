@@ -17,7 +17,7 @@ use sat_analysis::structure::mass_properties::attitude::{
     AttitudeMassProperties, attitude_mass_properties,
 };
 use sat_analysis::structure::mass_properties::{
-    MassPropertiesItem, MassPropertiesSummary, joint_sweeps,
+    MassPropertiesItem, MassPropertiesSummary, joint_combination, joint_sweeps,
 };
 use sat_analysis::structure::{
     MassPropertiesInput, MassPropertiesJoint, mass_properties as compute,
@@ -222,7 +222,9 @@ pub fn attitude(
     } else {
         &[]
     };
-    let sweeps = match joint_sweeps(&items, swept) {
+    let ranges = joint_sweeps(&items, swept)
+        .and_then(|sweeps| Ok((sweeps, joint_combination(&items, swept)?)));
+    let (sweeps, combined) = match ranges {
         Ok(s) => s,
         Err(e) => {
             m.push(
@@ -232,6 +234,6 @@ pub fn attitude(
             return None;
         }
     };
-    let basis = attitude_mass_properties(&summary, &sweeps);
+    let basis = attitude_mass_properties(&summary, &sweeps, combined.as_ref());
     Some((summary, basis))
 }
