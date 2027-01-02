@@ -229,7 +229,7 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
     let central = spec.orbit().central();
     let r_sun = central.relative_position_m(Body::Sun, epoch);
     let to_sun = r_sun - state.r_eci;
-    // 中心天体のほかに日陰を作る天体（月の周回の地球、回転座標系の軌跡の主天体）があれば、いちばん暗い方
+    // 中心天体のほかに日陰を作る天体（月の周回の地球、地球の周回の月、回転座標系の軌跡の主天体）があれば、いちばん暗い方
     let shadow = shadow_factors(
         central,
         spec.orbit().extra_shadow_caster(),

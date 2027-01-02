@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 pub struct CasterWindows {
     /// 影を落とした天体
     pub caster: CentralBody,
-    /// 軌道の中心天体の影か（偽なら、月の周回の地球のような、ほかの天体の影）
+    /// 軌道の中心天体の影か（偽なら、月の周回の地球や地球の周回の月のような、ほかの天体の影）
     pub central: bool,
     /// 半影と本影を含む区間（この天体による日照率が 1 未満）
     pub outer: Vec<Window>,

@@ -7,7 +7,7 @@
 //!   符号を分けて両端を見る）。
 //! - `BetaAbsMin`: |β| が最小の日（太陽が軌道面の近くを通る日で、蝕が長く、軌道面の法線方向の面の発電が小さい）。
 //!   |β| の最大は符号つきの両端のどちらかなので、別の種類にしない。
-//! - `ParentEclipse`: 親の天体（月周回の地球）の影を含む最長の蝕の日。区間は [`ParentEclipse`] で持ち、
+//! - `ParentEclipse`: 中心天体のほかの天体（月周回なら地球、地球周回なら月）の影を含む最長の蝕の日。区間は [`ParentEclipse`] で持ち、
 //!   季節のサンプル日とは別に探した連続した区間なので、その日の β は最も近いサンプル日のもの。
 
 use super::parent::ParentEclipse;
@@ -29,7 +29,7 @@ pub enum SeasonCandidateKind {
     BetaMin,
     /// |β| が最小の日
     BetaAbsMin,
-    /// 親の天体の影を含む蝕が最長の日
+    /// 中心天体のほかの天体の影を含む蝕が最長の日
     ParentEclipse,
 }
 
@@ -41,7 +41,7 @@ impl SeasonCandidateKind {
             Self::BetaMax => "largest β",
             Self::BetaMin => "smallest β",
             Self::BetaAbsMin => "smallest |β|",
-            Self::ParentEclipse => "longest eclipse involving the parent body",
+            Self::ParentEclipse => "longest eclipse involving a second body",
         }
     }
 }

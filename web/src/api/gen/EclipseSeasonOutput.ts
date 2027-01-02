@@ -32,6 +32,6 @@ fixed_sun_per_orbit: boolean,
  */
 maneuvers?: Array<string>, series: Series, 
 /**
- * 親の天体（月周回の地球）の影を含む蝕の探索の結果。親の天体が影を落とさない軌道（地球・惑星の周回）では出さない
+ * もう 1 つの天体（月周回なら地球、地球周回なら月）の影を含む蝕の探索の結果。中心天体しか影を落とさない軌道（地球以外の惑星の周回）では出さない
  */
 parent_shadow?: ParentShadowSearch | null, };

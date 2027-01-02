@@ -1,9 +1,9 @@
-//! 中心天体の親の天体（月の周回なら地球）の影。**中心天体のほかに影を落とす天体の影の合成と、その影が届きうる期間の探索はここだけ。**
+//! 中心天体のほかに影を落とす天体（月の周回なら地球、地球の周回なら月）の影。**中心天体のほかに影を落とす天体の影の合成と、その影が届きうる期間の探索はここだけ。**
 //!
 //! - [`shadow_factors`] は、中心天体の影と、もう 1 つの天体（[`crate::orbit::Trajectory::extra_shadow_caster`]）の影を別々に返す
 //!   （時系列の日照率は小さい方、季節解析はどちらの影かを知る）。
 //! - [`extra_shadow_windows`] は、長い期間のなかで、その天体の影が中心天体の近くに届きうる期間を幾何だけで探す
-//!   （月食は年に数回で、1 周ずつ飛び飛びに見る解析は見落とすため）。
+//!   （月食も日食も年に数回で、1 周ずつ飛び飛びに見る解析は見落とすため）。
 
 use super::{ShadowModel, body_shadow_factor, central_shadow_factor};
 use crate::AstroError;
@@ -70,15 +70,19 @@ pub fn shadow_factors(
 
 /// 太陽円盤と `caster` の円盤の、中心天体の中心から見た見かけの余裕 `g` [rad]
 /// （`g` ≤ 0 で円盤が重なる = 影が中心天体の中心に届く）。`reach_m` は中心天体の中心から衛星までの最大距離で、
-/// その分だけ円盤を広げる。
+/// その分の視差（中心から見た向きとの差は最大 `asin(reach / d)`）と、近づいたときの円盤の広がりを引く。
+/// 衛星が `caster` に届きうる距離なら、向きが決まらないので -∞（いつでも候補）。
 fn gap_rad(central: CentralBody, caster: CentralBody, epoch: Epoch, reach_m: f64) -> f64 {
     let sun = central.relative_position_m(Body::Sun, epoch);
     let occ = caster_position_m(central, caster, epoch);
     let (d_sun, d_occ) = (sun.norm(), occ.norm());
-    let a = (R_SUN / d_sun).asin();
-    let b = (caster.radius_m() / d_occ).asin();
+    if d_occ - reach_m <= caster.radius_m() || d_sun - reach_m <= R_SUN {
+        return f64::NEG_INFINITY;
+    }
+    let a = (R_SUN / (d_sun - reach_m)).asin();
+    let b = (caster.radius_m() / (d_occ - reach_m)).asin();
     let c = (sun.dot(occ) / (d_sun * d_occ)).clamp(-1.0, 1.0).acos();
-    c - (a + b) - reach_m * (1.0 / d_occ + 1.0 / d_sun)
+    c - (a + b) - (reach_m / d_occ).asin() - (reach_m / d_sun).asin()
 }
 
 /// 元期 `epoch` から `span_s` 秒のうち、`caster` の影（半影を含む）が、中心天体の中心から `reach_m` 以内の点に
@@ -108,6 +112,7 @@ pub fn extra_shadow_windows(
     let mut out: Vec<(f64, f64)> = Vec::new();
     for i in 0..times.len().saturating_sub(1) {
         let slack = (g[i + 1] - g[i]).abs();
+        // 端点が -∞ のときは `slack` が無限大か NaN になり、どちらも候補に残る
         if g[i].min(g[i + 1]) > slack {
             continue;
         }

@@ -13,6 +13,7 @@ use super::{
 use crate::power::{battery, solar::SolarShading};
 use crate::spec::AnalysisError;
 use sat_astro::orbit::Cycle;
+use std::ops::Range;
 use std::rc::Rc;
 
 /// 倍率をかけたときの、判定に使う運用での値。
@@ -41,6 +42,8 @@ pub struct ScaledBalance<'a> {
     profiles: Profiles<'a>,
     /// 基本のモードと並びのモードの姿勢則と関節の則での発電（倍率をかける前）
     laws: LawGeneration,
+    /// 最長継続時間の窓を重ねて調べる時間帯の追加（[`super::timing::start_samples`]）
+    search: Option<Range<f64>>,
 }
 
 impl<'a> ScaledBalance<'a> {
@@ -85,7 +88,14 @@ impl<'a> ScaledBalance<'a> {
             battery,
             own,
             laws,
+            search: None,
         })
+    }
+
+    /// 最長継続時間の開始を、期間の終わりの近くの 1 周に加えて、窓が時間帯 `search` [s] に重なるものも調べる。
+    pub(crate) fn searching(mut self, search: Option<Range<f64>>) -> Self {
+        self.search = search;
+        self
     }
 
     /// ケースの数（`input.cases` と同じ並び）。
@@ -161,13 +171,15 @@ impl<'a> ScaledBalance<'a> {
     }
 
     fn context<'s>(&'s self, profile: &'s SolarProfile, scale: f64) -> Context<'s> {
-        Context::new(
+        let mut ctx = Context::new(
             self.input,
             &self.battery,
             profile,
             &self.profiles,
             self.cycle,
         )
-        .scaled(scale, &self.laws)
+        .scaled(scale, &self.laws);
+        ctx.search = self.search.clone();
+        ctx
     }
 }
