@@ -23,7 +23,7 @@ describe("軌道の表示用データ", () => {
   });
 
   it("日付変更線をまたぐ可視区間は地上軌跡の線分ごとに切り出す", () => {
-    const [layer] = trackLayers(orbitViewFixture, [0], true);
+    const [layer] = trackLayers(orbitViewFixture, [0], true, 0);
     expect(layer?.visibility[0]?.segments).toEqual([
       [
         [174, 28],
@@ -34,6 +34,6 @@ describe("軌道の表示用データ", () => {
         [-162, 18],
       ],
     ]);
-    expect(trackLayers(orbitViewFixture, [0], false)[0]?.visibility).toEqual([]);
+    expect(trackLayers(orbitViewFixture, [0], false, 0)[0]?.visibility).toEqual([]);
   });
 });
