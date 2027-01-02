@@ -2,7 +2,7 @@ import { memo, useMemo } from "react";
 import type { OrbitViewStation } from "@/api/types";
 import { useT } from "@/i18n";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
-import { MUTED_OPACITY } from "./EquiPlane";
+import { layerKey, layerOpacity } from "./EquiPlane";
 import { type footprintsAt, stationTone } from "./overlay-model";
 import type { PlotSize } from "./plane-window";
 import { useBoxSize } from "./use-box-size";
@@ -15,6 +15,8 @@ export interface TrackLayer {
   tone: Tone;
   /** 時刻を動かす区間でないので、細く淡く描く */
   muted: boolean;
+  /** 「描く期間」の外も含む期間の全体で、細く淡く描く */
+  outside?: boolean;
   segments: readonly (readonly LonLat[])[];
   /** 地上軌跡の上の蝕の区間（本影・半影） */
   eclipses: readonly EclipseLine<LonLat>[];
@@ -161,11 +163,11 @@ const TrackLines = memo(function TrackLines({
 }) {
   return layers.map((l) => (
     <g
-      key={l.index}
+      key={layerKey(l)}
       fill="none"
       strokeLinejoin="round"
       strokeLinecap="round"
-      opacity={l.muted ? MUTED_OPACITY : undefined}
+      opacity={layerOpacity(l)}
     >
       {l.eclipses.map((e, k) => (
         // 蝕の区間は軌跡の下に太い帯として敷く（本影は濃く、半影は淡く）
@@ -184,7 +186,7 @@ const TrackLines = memo(function TrackLines({
           key={k}
           points={polyline(seg)}
           stroke={toneVar[l.tone]}
-          strokeWidth={l.muted ? 1 : 1.75}
+          strokeWidth={l.muted || l.outside ? 1 : 1.75}
         />
       ))}
       {l.visibility.map((station, i) => (

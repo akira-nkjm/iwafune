@@ -1,18 +1,13 @@
 import { type ReactNode, useMemo } from "react";
 import type { OrbitView, OrbitViewFrame } from "@/api/types";
 import { localized, useT } from "@/i18n";
+import type { TimeWindow } from "./drawn-span";
 import { EquiPlane } from "./EquiPlane";
 import { type Fit, fittedLayers } from "./fit";
 import { planeBounds, toPlane } from "./rotating-model";
-import {
-  bodiesOf,
-  bodyOf,
-  missionTime,
-  orbitLayers,
-  phaseTone,
-  type Vec3,
-  vecAt,
-} from "./view-model";
+import { useWindowedLayers } from "./use-windowed-layers";
+import { bodiesOf, bodyOf, missionTime, phaseTone, type Vec3, vecAt } from "./view-model";
+import { phasePaths } from "./viewer-data";
 
 const flat = (p: Vec3 | null): [number, number] | null => p && [p[0], p[1]];
 
@@ -27,6 +22,7 @@ export function InertialPlane({
   current,
   t,
   fit,
+  within,
   tools,
 }: {
   view: OrbitView;
@@ -35,19 +31,16 @@ export function InertialPlane({
   current: number | null;
   t: number;
   fit: Fit;
+  /** 時刻を動かす区間を濃く描く範囲（全体なら null） */
+  within: TimeWindow | null;
   tools?: ReactNode;
 }) {
   const m = useT().conditions.viewer.inertial;
   const bodies = bodiesOf(view, frame);
   const origin = bodyOf(bodies, "central");
   const sun = bodyOf(bodies, "sun");
-  const layers = useMemo(() => {
-    const paths = enabled.flatMap((index) => {
-      const path = view.phases[index]?.path;
-      return path ? [{ index, path }] : [];
-    });
-    return orbitLayers(paths, view.eclipses, toPlane, current);
-  }, [view, enabled, current]);
+  const paths = useMemo(() => phasePaths(view, enabled), [view, enabled]);
+  const { layers, drawn } = useWindowedLayers(paths, view.eclipses, toPlane, current, within);
   const bounds = useMemo(
     () =>
       planeBounds(
@@ -68,7 +61,7 @@ export function InertialPlane({
       testPrefix="inertial"
       label={m.plane}
       axes={{ x: m.axisX, y: m.axisY }}
-      layers={layers}
+      layers={drawn}
       rings={NONE}
       marks={NONE}
       origin={{

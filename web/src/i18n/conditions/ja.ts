@@ -168,6 +168,14 @@ export const conditionsJa = {
         perSecond: (time: string) => `1 秒 = ${time}`,
         back: "1 周戻る",
         forward: "1 周進む",
+        drawn: {
+          label: "描く期間",
+          all: "全期間",
+          five: "5 周",
+          one: "1 周",
+          month: "30 日",
+          oneRevolution: "1 周分",
+        },
         none: "描くフェーズを選ぶと、時刻を動かせます。",
       },
       readout: {

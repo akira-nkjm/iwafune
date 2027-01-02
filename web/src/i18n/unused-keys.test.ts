@@ -61,6 +61,7 @@ const DYNAMIC_PREFIXES: Record<string, string> = {
   "systems.kpiFill.": "OverviewPage が API の fill.basis で引く",
   "systems.specs.": "SystemPage がサブシステムの id で引く",
   "systems.tabs.": "SystemPage がタブのキーで引く",
+  "conditions.viewer.time.drawn.": "TimeControl が描く期間の選択肢（DrawnSpan）で引く",
   "conditions.viewer.kind.": "PhaseList が API の区間の種類（OrbitViewPhaseKind）で引く",
   "conditions.viewer.eclipse.": "ViewerReadout などが API の蝕の種類（OrbitViewEclipseKind）で引く",
 };

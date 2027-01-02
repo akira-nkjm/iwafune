@@ -4,6 +4,7 @@ import type { DesignView, OrbitView, OrbitViewFrame, OrbitViewRotatingFrame } fr
 import { localized, useT } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { Button } from "@/ui/button";
+import { type DrawnSpan, defaultSpan, drawnSpans, drawnWindow, eclipseBands } from "./drawn-span";
 import type { Fit } from "./fit";
 import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
@@ -85,6 +86,7 @@ export interface ViewerInitial {
   dim?: PlaneDim;
   fit?: Fit;
   time?: number;
+  span?: DrawnSpan;
   shown?: Partial<ShownOptions & { legend: boolean }>;
 }
 
@@ -121,6 +123,8 @@ export function FrameViewer({
   const [pickedDim, setPickedDim] = useState<PlaneDim | null>(initial?.dim ?? null);
   const [fit, setFit] = useState<Fit>(initial?.fit ?? "current");
   const [shown, setShown] = useState({ ...SHOWN, ...initial?.shown });
+  // 選んでいなければ（null）、または区間に無い長さなら、区間に合わせた初めの期間
+  const [pickedSpan, setPickedSpan] = useState<DrawnSpan | null>(initial?.span ?? null);
   const [time, setTime] = useState(initial?.time ?? 0);
   const radius = frame ? centralRadius(view, frame) : null;
   const choices = useMemo(
@@ -169,6 +173,14 @@ export function FrameViewer({
   const span = spanOf(phase);
   const t = Math.min(time, span);
   const revolution = phase?.path?.revolution_s ?? null;
+  const spans = useMemo(() => drawnSpans(phase), [phase]);
+  const drawnSpan = pickedSpan && spans.includes(pickedSpan) ? pickedSpan : defaultSpan(phase);
+  const within = drawnWindow(drawnSpan, phase, t);
+  const eclipseBand = useMemo(() => {
+    const of = (kind: "umbra" | "penumbra") =>
+      current === null ? [] : eclipseBands(view.eclipses, current, kind, span);
+    return { umbra: of("umbra"), penumbra: of("penumbra") };
+  }, [view.eclipses, current, span]);
   const play = usePlayback({
     t,
     setT: setTime,
@@ -324,6 +336,7 @@ export function FrameViewer({
               t={t}
               radius={radius}
               fit={fit}
+              within={within}
               shown={shown}
               tools={!track && drawn.length > 1 && <FitChoice value={fit} onChange={setFit} />}
             />
@@ -356,6 +369,13 @@ export function FrameViewer({
           onPlaying={play.setPlaying}
           rate={play.rate}
           onRate={play.setRate}
+          drawn={{
+            options: spans,
+            value: drawnSpan,
+            onChange: setPickedSpan,
+            note: phase?.path?.repeats ? m.time.drawn.oneRevolution : undefined,
+          }}
+          bands={{ span, within, ...eclipseBand }}
         />
         <div className="max-h-16 shrink-0 space-y-1 overflow-y-auto">
           {phase?.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}

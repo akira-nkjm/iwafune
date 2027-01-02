@@ -1,8 +1,9 @@
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import type { OrbitView, OrbitViewFrame } from "@/api/types";
 import { useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
 import { inertialAxes } from "./axis-ends";
+import type { TimeWindow } from "./drawn-span";
 import { type Fit, fitKey } from "./fit";
 import { GroundTrackMap } from "./GroundTrackMap";
 import { coastSegments } from "./graticule";
@@ -12,8 +13,9 @@ import { LazySpaceView } from "./LazySpaceView";
 import { footprintsAt, type OverlayOptions, surfaceAt } from "./overlay-model";
 import { RotatingDrawing } from "./RotatingDrawing";
 import type { FrameChoice, PlaneDim } from "./rotating-model";
-import { sceneExtent } from "./view-model";
-import { pathLayers, pointAt, satelliteAt, sunAt, trackLayers } from "./viewer-data";
+import { useWindowedLayers } from "./use-windowed-layers";
+import { scale3, sceneExtent, type Vec3 } from "./view-model";
+import { phasePaths, pointAt, satelliteAt, sunAt, trackLayers } from "./viewer-data";
 
 /** 図に出すものの選択 */
 export interface ShownOptions extends OverlayOptions {
@@ -32,6 +34,7 @@ export function Drawing({
   t,
   radius,
   fit,
+  within,
   shown,
   tools,
 }: {
@@ -45,6 +48,8 @@ export function Drawing({
   radius: number | null;
   /** 縮尺を合わせる相手 */
   fit: Fit;
+  /** 時刻を動かす区間を濃く描く範囲（全体なら null） */
+  within: TimeWindow | null;
   shown: ShownOptions;
   /** 図の右上の、視点の操作の帯の隣に置くもの */
   tools?: ReactNode;
@@ -52,7 +57,7 @@ export function Drawing({
   const m = useT().conditions.viewer;
   if (enabled.length === 0 || choice === undefined)
     return <Empty className="rounded-control border border-line">{m.nothingShown}</Empty>;
-  const common = { view, enabled, current, t };
+  const common = { view, enabled, current, t, within };
   if (choice.kind === "rotating") {
     const rotating = view.rotating_frames[choice.index];
     return rotating ? (
@@ -86,6 +91,7 @@ function Track({
   enabled,
   current,
   t,
+  within,
   overlays,
 }: {
   view: OrbitView;
@@ -93,12 +99,21 @@ function Track({
   enabled: readonly number[];
   current: number | null;
   t: number;
+  within: TimeWindow | null;
   overlays: OverlayOptions;
 }) {
   const showStations = overlays.stations;
+  const { from, to } = within ?? { from: null, to: null };
   const layers = useMemo(
-    () => trackLayers(view, enabled, showStations, current),
-    [view, enabled, showStations, current],
+    () =>
+      trackLayers(
+        view,
+        enabled,
+        showStations,
+        current,
+        from === null || to === null ? null : { from, to },
+      ),
+    [view, enabled, showStations, current, from, to],
   );
   const phase = current === null ? undefined : view.phases[current];
   const stations = showStations && phase?.earth_overlay ? view.stations : [];
@@ -123,6 +138,7 @@ function Space({
   t,
   radius,
   fit,
+  within,
   overlays,
   tools,
 }: {
@@ -133,14 +149,14 @@ function Space({
   t: number;
   radius: number;
   fit: Fit;
+  within: TimeWindow | null;
   overlays: OverlayOptions;
   tools?: ReactNode;
 }) {
   const m = useT().conditions.viewer;
-  const layers = useMemo(
-    () => pathLayers(view, enabled, radius, current),
-    [view, enabled, radius, current],
-  );
+  const paths = useMemo(() => phasePaths(view, enabled), [view, enabled]);
+  const scaled = useCallback((points: readonly Vec3[]) => scale3(points, 1 / radius), [radius]);
+  const { drawn } = useWindowedLayers(paths, view.eclipses, scaled, current, within);
   const earth = frame.central === "earth";
   const coast = useMemo(
     () => (earth ? coastSegments(view.coastline_unit_sphere) : []),
@@ -157,7 +173,7 @@ function Space({
       className="relative min-h-0 flex-1 overflow-hidden rounded-control border border-line"
     >
       <LazySpaceView
-        layers={layers}
+        layers={drawn}
         extent={extent}
         fit={fit}
         fitKey={fitKey(fit, current, enabled, view.phases)}

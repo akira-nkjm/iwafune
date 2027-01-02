@@ -174,6 +174,14 @@ export const conditionsEn: typeof conditionsJa = {
         perSecond: (time: string) => `1 s = ${time}`,
         back: "Back one revolution",
         forward: "Forward one revolution",
+        drawn: {
+          label: "Drawn span",
+          all: "Whole span",
+          five: "5 revolutions",
+          one: "1 revolution",
+          month: "30 days",
+          oneRevolution: "One revolution",
+        },
         none: "Choose a phase to draw to move the time.",
       },
       readout: {
