@@ -703,6 +703,7 @@ const labels: Record<string, string> = {
   loss_fraction: "Share of the generation lost",
   lagging_fraction: "Time behind the law",
   max_lag: "Largest lag behind the law",
+  joint_limits: "Joint requirements",
   max_rate: "Drive rate limit",
   joints: "Joints",
   judged: "Judged",

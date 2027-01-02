@@ -127,6 +127,7 @@ fn the_day_of_the_largest_beta_sizes_a_zenith_panel() {
         let mut array = i.array.clone();
         array.solar_flux = Some(array.flux(Some(AU)));
         let g = OrbitGeneration::run(&OrbitGenerationInput {
+            joint_limits: Vec::new(),
             timeline: t,
             array,
             life: Some(SolarLife::Eol),

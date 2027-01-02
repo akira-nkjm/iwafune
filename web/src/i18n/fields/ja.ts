@@ -701,6 +701,7 @@ const labels: Record<string, string> = {
   loss_fraction: "発電の減少の割合",
   lagging_fraction: "追い付いていない時間の割合",
   max_lag: "則の角度からの最大の遅れ",
+  joint_limits: "関節への要求",
   max_rate: "駆動の角速度の上限",
   joints: "結合",
   judged: "判定した",

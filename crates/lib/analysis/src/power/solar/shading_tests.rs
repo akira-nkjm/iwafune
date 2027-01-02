@@ -113,6 +113,7 @@ fn a_cell_flush_on_its_panel_is_not_shadowed() {
 
 fn orbit_input(a: SolarArray) -> OrbitGenerationInput {
     OrbitGenerationInput {
+        joint_limits: Vec::new(),
         timeline: leo_timeline(sun_pointing_z(), 2.0, 60.0),
         array: a,
         life: Some(SolarLife::Bol),

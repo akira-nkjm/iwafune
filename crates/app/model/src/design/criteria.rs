@@ -41,6 +41,27 @@ pub const CRITERIA: &[CriterionDecl] = &[
         feeds: "EnergyBalanceBattery.dod_limit (power.energy_balance and power.sizing). Required: without it the analyses report a missing input",
     },
     CriterionDecl {
+        analysis: "power.orbit_generation",
+        check: family::JOINT_ANGLE_MIN,
+        kind: ConstraintKind::AtLeast,
+        quantity: "Angle",
+        feeds: "OrbitGenerationJointLimit.min_angle per joint that moves a solar panel or a shadow box. Without it no check is made",
+    },
+    CriterionDecl {
+        analysis: "power.orbit_generation",
+        check: family::JOINT_ANGLE_MAX,
+        kind: ConstraintKind::AtMost,
+        quantity: "Angle",
+        feeds: "OrbitGenerationJointLimit.max_angle per joint that moves a solar panel or a shadow box. Without it no check is made",
+    },
+    CriterionDecl {
+        analysis: "power.orbit_generation",
+        check: family::JOINT_RATE_MAX,
+        kind: ConstraintKind::AtMost,
+        quantity: "AngularVelocity",
+        feeds: "OrbitGenerationJointLimit.max_rate per joint that moves a solar panel or a shadow box. Without it no check is made",
+    },
+    CriterionDecl {
         analysis: "comm.link_budget",
         check: family::MARGIN,
         kind: ConstraintKind::AtLeast,

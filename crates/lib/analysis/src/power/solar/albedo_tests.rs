@@ -132,6 +132,7 @@ fn generation(
     attitude: sat_astro::attitude::AttitudeLaw,
 ) -> OrbitGenerationInput {
     OrbitGenerationInput {
+        joint_limits: Vec::new(),
         timeline: leo_timeline(attitude, 2.0, 10.0),
         array: array(vec![panel("PZ", Vec3::Z)], albedo),
         life: Some(SolarLife::Bol),

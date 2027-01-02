@@ -4,8 +4,10 @@
 //! 軌道平均は回り切った周回（[`crate::spec::orbit_ranges`]）のサンプルの平均（1 周未満なら全期間）。
 
 mod albedo;
+mod joint_limits;
 mod joint_rate;
 pub use albedo::{OrbitGenerationAlbedo, OrbitGenerationAlbedoPanel};
+pub use joint_limits::OrbitGenerationJointLimit;
 pub use joint_rate::{OrbitGenerationJointLag, OrbitGenerationJointRate};
 
 use super::solar::{
@@ -32,6 +34,13 @@ pub struct OrbitGenerationInput {
     /// 時系列と平均に使う寿命の時点（省略時 EOL。[`SolarLife::default`]）。BOL・EOL の軌道平均はどちらも出す
     #[serde(default)]
     pub life: Option<SolarLife>,
+    /// 関節の角度と角速度への要求（要求が無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(
+        feature = "ts",
+        ts(optional, as = "Option<Vec<OrbitGenerationJointLimit>>")
+    )]
+    pub joint_limits: Vec<OrbitGenerationJointLimit>,
 }
 
 impl OrbitGenerationInput {
@@ -122,6 +131,7 @@ impl Analysis for OrbitGeneration {
 
     fn run(input: &Self::Input) -> Result<Self::Output, AnalysisError> {
         input.array.validate()?;
+        joint_limits::validate(input)?;
         let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
         let cycle = input.timeline.orbit().cycle();
         let model = input.array.albedo_model(input.timeline.orbit().central())?;
@@ -149,6 +159,12 @@ fn summarize(
     let gen_life = profile.total(life);
     let flags = &profile.lit;
     let orbit_average = orbit_mean(&profile.t, &gen_life, &ranges);
+    let joint_angles: Vec<_> = profile
+        .joints
+        .iter()
+        .map(|j| j.summary_with_rate(&profile.t))
+        .collect();
+    let limits = joint_limits::checks(&input.joint_limits, &joint_angles);
     let panels = panel_shares(input, profile, &ranges, orbit_average);
     OrbitGenerationOutput {
         life,
@@ -177,10 +193,11 @@ fn summarize(
         panels,
         series: generation_series(input, profile, gen_life),
         shadowing: profile.shadowing.clone(),
-        joint_angles: profile.joints.iter().map(|j| j.summary(None)).collect(),
+        joint_angles,
         joint_rate: joint_rate::report(input, samples, profile, &ranges, life, orbit_average),
         checks: std::iter::once(super::RunCondition::of(&input.timeline).check())
             .chain(joint_check(&input.array))
+            .chain(limits)
             .chain(profile.albedo.map(|m| m.check(false)))
             .collect(),
         albedo: albedo::report(input, profile, &ranges, orbit_average, period_s),
@@ -272,6 +289,7 @@ mod tests {
 
     fn input(orbits: f64) -> OrbitGenerationInput {
         OrbitGenerationInput {
+            joint_limits: Vec::new(),
             timeline: leo_timeline(sun_pointing_z(), orbits, 10.0),
             array: array(),
             life: Some(SolarLife::Bol),
@@ -409,6 +427,7 @@ mod tests {
                 Qty::from_raw(period / 100.0),
             );
             let input = OrbitGenerationInput {
+                joint_limits: Vec::new(),
                 timeline,
                 array: a.clone(),
                 life: Some(SolarLife::Bol),

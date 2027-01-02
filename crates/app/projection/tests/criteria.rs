@@ -29,8 +29,13 @@ fn with(design: &mut Design, r: Requirement) {
 
 /// 解析 `id` の入力（JSON）。足りない入力があれば、そのパスを返す。
 fn input(design: &Design, id: &str) -> Result<Value, Vec<String>> {
+    case_input(design, id, None)
+}
+
+/// 解析ケースを選んだ [`input`]。
+fn case_input(design: &Design, id: &str, case: Option<&str>) -> Result<Value, Vec<String>> {
     let resolved = fune_model::resolve(design);
-    let ctx = Context::new(design, &resolved, None).unwrap();
+    let ctx = Context::new(design, &resolved, case).unwrap();
     project_json(id, &ctx).map_err(|e| match e {
         fune_projection::ProjectionError::Missing(m) => {
             m.into_vec().into_iter().map(|m| m.path).collect()
@@ -202,6 +207,70 @@ fn without_a_requirement_the_analysis_behaves_as_without_the_setting() {
     // ミッション期間は季節の解析に必要
     let missing = input(&d, "orbit.eclipse_season").unwrap_err();
     assert!(missing.contains(&"requirement[input/mission_duration]".to_owned()));
+}
+
+/// 関節の角度と角速度の要求が発電の解析の入力に届き、判定が出る。族だけのキー（`joint_rate_max`）はすべての関節に効く。
+#[test]
+fn joint_requirements_reach_the_generation_input_and_are_judged() {
+    let generation =
+        |d: &Design| case_input(d, "power.orbit_generation", Some("hot_imaging")).unwrap();
+    let mut d = demo();
+    assert!(
+        generation(&d)["joint_limits"].is_null(),
+        "no requirement, no limit"
+    );
+    for (id, quantity, kind, value, unit, check) in [
+        (
+            "R_J_MIN",
+            "Angle",
+            "at_least",
+            -90.0,
+            "deg",
+            "joint_angle_min:SAP_PY",
+        ),
+        (
+            "R_J_MAX",
+            "Angle",
+            "at_most",
+            10.0,
+            "deg",
+            "joint_angle_max:SAP_PY",
+        ),
+        (
+            "R_J_RATE",
+            "AngularVelocity",
+            "at_most",
+            1.0,
+            "deg/s",
+            "joint_rate_max",
+        ),
+    ] {
+        with(
+            &mut d,
+            requirement(
+                id,
+                quantity,
+                kind,
+                json!({"value": value, "unit": unit}),
+                json!({"analysis": "power.orbit_generation", "check": check}),
+            ),
+        );
+    }
+    let input = generation(&d);
+    let limit = &input["joint_limits"][0];
+    assert_eq!(limit["id"], "SAP_PY");
+    close(&limit["min_angle"], -std::f64::consts::FRAC_PI_2);
+    close(&limit["max_angle"], 10f64.to_radians());
+    close(&limit["max_rate"], 1f64.to_radians());
+    // デモの関節は ±30.1° の間を、軌道の角速度（0.06 deg/s）の桁で回る
+    let out = sat_analysis::catalog::run_json("power.orbit_generation", input).unwrap();
+    let verdict = |key: &str| {
+        let checks = out["checks"].as_array().unwrap();
+        checks.iter().find(|c| c["key"] == key).unwrap()["verdict"].clone()
+    };
+    assert_eq!(verdict("joint_angle_min:SAP_PY"), "ok");
+    assert_eq!(verdict("joint_angle_max:SAP_PY"), "violation");
+    assert_eq!(verdict("joint_rate_max:SAP_PY"), "ok");
 }
 
 /// 向きか次元が合わない要求は基準にならない（`fune check` が知らせる）。
