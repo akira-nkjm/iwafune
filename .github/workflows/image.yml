@@ -102,6 +102,7 @@ jobs:
           docker build -f docker/fune.Dockerfile -t "$image:$VERSION" -t "$image:latest" image
           docker run --rm -v "$PWD/fixtures/demo-6u:/design" -w /design "$image:$VERSION" fune check
           docker run --rm -v "$PWD/fixtures/demo-6u:/design" -w /design "$image:$VERSION" fune fmt --check
+          docker run --rm "$image:$VERSION" uv --version
           echo "IMAGE=$image" >> "$GITHUB_ENV"
       - name: push
         env:

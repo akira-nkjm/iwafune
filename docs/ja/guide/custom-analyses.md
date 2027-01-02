@@ -101,6 +101,49 @@ $ fune tool ls
 
 `outdated` は、その後で入力かコードが変わったという意味です。もう一度動かしてください。
 
+## 要求を確かめるのに使う
+
+要求の確かめる先に、組み込みの解析と同じように、自分の解析の判定を指定できます。
+
+```bash
+fune requirement add R_GSD --statement "The ground sample distance shall be 6 m or better." \
+  --quantity Length --kind at_most --value "6 m" --analysis tools.gsd --check gsd
+```
+
+判定は、コードが返したものをそのまま使います。fune は、要求の値をコードに渡さず、出力と比べることもしません。コードの中の限度を、要求の値にそろえておいてください。
+
+`fune requirement compliance` はコードを動かしません。コードを許可してあり、その後に何も変わっていなければ、残っている結果を使います。それ以外の要求は `not verified`（未検証）になり、実行するコマンドを表に示します。
+
+### CI で動かす
+
+CI のジョブには許可も前の結果も無いので、`--run-tools` を付けて、コードを動かすように指示します。
+
+```yaml
+on: [pull_request]          # not pull_request_target
+
+jobs:
+  requirements:
+    runs-on: ubuntu-latest
+    container: ghcr.io/akira-nkjm/fune:latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: fune check
+      - run: fune requirement compliance --run-tools --deny-unverified
+```
+
+コンテナイメージには uv が入っています。`--deny-unverified` を付けると、解析を動かせなかったときにもジョブが失敗します。
+
+`--run-tools` は、設計の中のコードを確認なしで動かします。プルリクエストでは、そのプルリクエストのコードが動きます。テストを動かすジョブと同じように扱ってください。
+
+- `pull_request` で起動し、`pull_request_target` は使わないでください。リポジトリの秘密情報が、フォークのコードに渡ってしまいます。
+- このジョブには秘密情報を渡さず、`persist-credentials: false` を付けておきます。非公開の[共有カタログ](cli.md#共有カタログ)の取得にトークンが要るときは、別のジョブで取得し、`.fune/catalogs/` を artifact として渡します。
+- Rust の解析は、前のステップかジョブでビルドします。コンテナに Rust は入っていません。artifact にすると実行の権限が消えるので、`chmod +x` で付け直してください。
+
 ## すでにあるコードを使う
 
 ```bash

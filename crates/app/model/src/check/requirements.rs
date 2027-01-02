@@ -4,8 +4,8 @@
 use super::Ctx;
 use super::values::check_quantity_dimension;
 use crate::design::{
-    ANALYSIS_IDS, Constraint, ConstraintKind, EntityKey, Requirement, Verification,
-    declared_for_requirement,
+    ANALYSIS_IDS, Constraint, ConstraintKind, Design, EntityKey, Requirement, TOOL_PREFIX,
+    Verification, declared_for_requirement,
 };
 use crate::target::Target;
 use crate::value::units::parse_dimension_name;
@@ -228,6 +228,17 @@ fn check_quantify(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
     }
 }
 
+/// 解析 `id` が組み込みにも `tools/` にも無ければ、その説明。
+fn unknown_analysis(design: &Design, id: &str) -> Option<String> {
+    let Some(tool) = id.strip_prefix(TOOL_PREFIX) else {
+        return (!ANALYSIS_IDS.contains(&id))
+            .then(|| format!("Analysis `{id}` does not exist (see `fune analyze ls`)"));
+    };
+    (!design.tools.contains_key(tool)).then(|| {
+        format!("Analysis `{id}` does not exist: there is no tools/{tool}/tool.toml, or it cannot be read (see `fune tool ls`)")
+    })
+}
+
 /// 確かめる先: 解析かバジェットのどちらか 1 つ。解析は実在し、判定のキーは解析がなければ書けない。
 /// バジェットの次元は要求の量と合う。
 fn check_verify(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
@@ -255,9 +266,8 @@ fn check_verify(ctx: &mut Ctx, r: &Requirement, entity: &EntityKey) {
         );
     }
     if let Some(a) = &v.analysis
-        && !ANALYSIS_IDS.contains(&a.as_str())
+        && let Some(msg) = unknown_analysis(ctx.design, a)
     {
-        let msg = format!("Analysis `{a}` does not exist (see `fune analyze ls`)");
         report(ctx, r, entity, "verify.analysis", "ref.analysis", msg);
     }
     if let Some(kind) = v.budget

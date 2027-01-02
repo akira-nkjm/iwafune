@@ -14,6 +14,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
+# uv: runs analyses in Python that a design brings along (`fune requirement compliance --run-tools`).
+COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /usr/local/bin/uv
+ADD https://raw.githubusercontent.com/astral-sh/uv/0.11.32/LICENSE-MIT /usr/share/doc/uv/LICENSE-MIT
+ADD https://raw.githubusercontent.com/astral-sh/uv/0.11.32/LICENSE-APACHE /usr/share/doc/uv/LICENSE-APACHE
+
 # The image is updated by pulling a new tag, not by `fune self-update`.
 ENV FUNE_NO_UPDATE_CHECK=1
 

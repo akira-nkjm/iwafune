@@ -9,13 +9,15 @@
 //! | `run` | 入口（[`run_tool`]・[`approve_tool`]）: 入力を集め、許可を確かめ、前の結果を使うか動かす |
 //! | `create` | フォルダを作る（ひな形 [`new_tool`]、あるコードの取り込み [`add_tool`]） |
 //! | `list` | 一覧と、許可・結果の状態（[`list_tools`]） |
+//! | `verify` | 要求の適合表のための結果（頼まれなければ動かさない） |
 //! | `folder` | フォルダの中身の指紋 |
 //! | `approval` | 許可の記録（設計の外の、利用者ごとの場所） |
 //! | `runner` | uv・実行ファイルの起動のしかたと、終わり方の読み方 |
 //! | `process` | 子のプロセスの時間制限・停止・記録 |
 //! | `cache` | 前の結果の記憶（`.fune/runs/`） |
 //!
-//! **コードが動くのは [`run_tool`] を呼んだときだけ**（許可があり、前の結果が使えないとき）。CLI の明示したコマンドだけがこれを呼び、
+//! **コードが動くのは、[`run_tool`] を呼んだとき（許可があり、前の結果が使えないとき）と、`verify` が動かすよう頼まれたとき
+//! （`fune requirement compliance --run-tools`）だけ**。CLI の明示したコマンドだけがこれを頼み、
 //! 設計を開く・検査する・組み込みの解析を回す処理からは呼ばない。
 
 mod approval;
@@ -29,6 +31,9 @@ pub mod response;
 mod run;
 mod runner;
 mod units;
+pub(crate) mod verify;
+
+pub use fune_model::design::TOOL_PREFIX;
 
 pub use approval::Changes;
 pub use create::{CreatedTool, Language, add_tool, new_tool};
@@ -36,8 +41,6 @@ pub use list::{ApprovalState, KeptResult, ToolSummary, list_tools};
 pub use run::{ApprovedTool, ToolRun, ToolRunRequest, approve_tool, run_tool};
 pub use units::{UnitEntry, unit_table};
 
-/// 解析の ID の、追加の解析であることを示す頭（組み込みの解析の ID には無い）。
-pub const TOOL_PREFIX: &str = "tools.";
 /// 受け渡しの形式の名前。欄の意味を変えるときだけ番号を上げる（知らない欄は、どちらの側も無視する）。
 pub const PROTOCOL: &str = "fune-tool/1";
 /// 渡す JSON の場所を入れる環境変数。

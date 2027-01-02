@@ -580,6 +580,8 @@ $ fune requirement compliance
 
 The columns are trimmed here, and the last line is the one to read.
 
+`--deny-unverified` also exits with code 1 when a requirement could not be verified. `--run-tools` runs the code of [your own analyses](custom-analyses.md#verify-a-requirement-with-it) that the requirements name; without it, only their kept results are used.
+
 ## Links and ground stations
 
 A **ground station** is a file in `conditions/ground/`. `fune ground add` writes its location (`--latitude`, `--longitude`, `--altitude`, `--min-elevation`); the performance of each radio band is written with `fune set conditions.ground.<ID>.link.<band>.<field>`. A latitude outside -90 to 90 deg or a minimum elevation outside 0 to 90 deg is refused:
