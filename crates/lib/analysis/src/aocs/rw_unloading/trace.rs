@@ -29,8 +29,7 @@ impl Trace {
         samples: &[TimelineSample],
     ) -> Self {
         let t: Vec<f64> = samples.iter().map(|s| s.t_s).collect();
-        let torques: Vec<DisturbanceTorques> =
-            samples.iter().map(|s| model.torques(central, s)).collect();
+        let torques: Vec<DisturbanceTorques> = model.over(central, samples);
         let tau_eci: Vec<Vec3> = samples
             .iter()
             .zip(&torques)

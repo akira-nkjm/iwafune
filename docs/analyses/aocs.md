@@ -313,7 +313,7 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 | Orbit, attitude law, inertia | $\mathbf I$ | kg·m² | Effective orbit, law of the case's mode, mass properties. With a joint, the tensor at the largest difference of principal moments over the range ([see Common ground](#what-the-attitude-analyses-take-from-a-joints-range)) | Required |
 | Wheels, usable fraction | $h_i$, $\tau_{\max,i}$, $\kappa$ | N·m·s, N·m, 1 | See Common ground | Wheels required, $\kappa=0.8$ |
 | Drag, reflectivity coefficients | $C_\mathrm D$, $C_\mathrm R$ | 1 | `analysis.aocs.drag_coefficient`, `srp_coefficient` | Term omitted if absent |
-| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From part boxes at each sample |
+| Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From the part boxes at each sample, turned to the joint angles of that sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
 | Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, units firing (`counted_states`: active units and spares by `count`, `active` and `redundancy`) and their fraction of time in state `on` (the mode's assignments for sunlit time and, when the mode has an eclipse override, the overridden assignments for eclipse; the thrust-error torque of each sample blends the two by its sunlit fraction; with a joint range the blend is taken at each corner of the centre-of-mass box and the largest result is used, so the sunlit and eclipse torques are never taken from different corners) | None |
 
@@ -333,7 +333,7 @@ The other four: aerodynamic drag $-\tfrac12\rho C_\mathrm D A_\mathrm D\lVert\ma
 
 An analysis input that selects NRLMSISE-00 for aerodynamic torque uses the effective drag density with anomalous oxygen, as in [orbital decay](orbit.md#orbitdecay--drag-decay-and-station-keeping).
 
-The area $A$ and arm $\mathbf l$ are the written values, or else come from the silhouette of the part boxes projected along the wind or Sun direction.
+The area $A$ and arm $\mathbf l$ are the written values, or else come from the silhouette of the part boxes projected along the wind or Sun direction. The boxes that a joint carries are turned first to the joint angle in effect at that sample, composed from parent to child along the mount chain; the angle law, with its travel and drive rate limits, is the one of the power and thermal analyses ([model.md](../model.md) §7.12). `surfaces[]` reports the smallest and largest area over the samples.
 
 ![Disturbance force at a projected centre of pressure](../assets/figures/aocs-disturbance.svg)
 
@@ -399,12 +399,12 @@ Run `fune -C <demo copy> analyze aocs.rw_unloading --json`. Default case `hot_im
 | $3\mu/r^3=3\times3.986004418\times10^{14}/(6928137)^3$ | (6) | $3.595917\times10^{-6}\ \mathrm{s^{-2}}$ |
 | $\lVert\boldsymbol\tau_\mathrm{gg}\rVert=3.595917\times10^{-6}\sqrt{(6.2333\times10^{-4})^2+(4.1878\times10^{-4})^2}$ | (6) | $2.7003\times10^{-9}$ N·m (program $2.70033\times10^{-9}$) |
 | Largest term (residual magnetic), peak | | $8.39\times10^{-7}$ N·m |
-| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081004467, 0.0011314234, 0.0006314239 N·m·s |
-| $T_\mathrm{dump}=\dfrac{0.0081004467-0.0011314234}{0.0006314239}\times5738.992815=11.0370\times5738.99$ | (9) | 63341.2 s, 11.04 orbits |
-| Unloads per day $86400/63341.2$, cyclic share of the capacity | (9) | 1.3640, 14.0 % |
-| `first_saturation`, wheel torque margin | | null, 1524 (utilisation 0.066 %) |
+| $H_\mathrm{cap}$, $H_\mathrm c$, $\lVert\mathbf H_\mathrm{sec}\rVert$ ($P=5738.992815$ s) | (8), (9) | 0.0081138714, 0.0011322300, 0.0006282661 N·m·s |
+| $T_\mathrm{dump}=\dfrac{0.0081138714-0.0011322300}{0.0006282661}\times5738.992815=11.1126\times5738.99$ | (9) | 63774.9 s, 11.11 orbits |
+| Unloads per day $86400/63774.9$, cyclic share of the capacity | (9) | 1.3548, 14.0 % |
+| `first_saturation`, wheel torque margin | | null, 1530 (utilisation 0.065 %) |
 
-The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 98.8 % of the secular direction on one wheel axis.
+The capacity exceeds one wheel's 0.008 N·m·s because the worst attitude puts 98.6 % of the secular direction on one wheel axis.
 
 For an RCS with equal thrusters providing torque along the signed axes, a body-diagonal dump fires three thrusters together. Each contributes $1/\sqrt{3}$ of its torque along the dump direction. Firing takes $1/\sqrt{3}$ of the axis-only time and uses $\sqrt{3}$ times the propellant.
 
@@ -413,12 +413,12 @@ For an RCS with equal thrusters providing torque along the signed axes, a body-d
 - The secular rate is extrapolated from representative orbits starting at zero momentum.
 - The atmosphere has no solar-activity dependence, so drag torque can be off by large factors. Solar pressure uses one coefficient, and the magnetic model is a centred dipole.
 - Box silhouettes approximate the surface.
-- With a joint, the aerodynamic, solar-pressure and thrust-error arms use the centre-of-mass box of the swept range (see Common ground), which is wider than the true path of the centre of mass. The box silhouettes and the thrusters (position and direction) are turned to the angle of every `fixed` joint in their mount chain, also one that carries a tracking joint, but a tracking joint's own rotation is not applied to them. The directions of wheels, magnetorquers and sensors are not turned by any joint.
+- With a joint, the aerodynamic, solar-pressure and thrust-error arms use the centre-of-mass box of the swept range (see Common ground), which is wider than the true path of the centre of mass. It is chosen independently of the joint angle that gives the area and the centre of pressure. The thrusters (position and direction) are turned to the angle of every `fixed` joint in their mount chain, also one that carries a tracking joint, but a tracking joint's own rotation is not applied to them. The directions of wheels, magnetorquers and sensors are not turned by any joint.
 - For orbits about other bodies, the analysis skips the Earth's atmosphere and magnetic field. For a lunar orbit the `environment_models` check explains the zero aerodynamic and residual magnetic torques.
 
 ### Verification and source
 
-`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval, the diagonal propellant and $\Delta v$, and a daily firing-time overrun by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
+`aocs/disturbance.rs` has hand calculations for each torque, and `aocs/rw_unloading/tests.rs` checks a dump interval, the diagonal propellant and $\Delta v$, and a daily firing-time overrun by hand. `aocs/rw_unloading/geometry_tests.rs` checks the area, the arm and the torque of one box and of a paddle on a tracking joint by hand. Source: [analysis](../../crates/lib/analysis/src/aocs/rw_unloading.rs).
 
 ## aocs.unload_time — Momentum unloading time
 

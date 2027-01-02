@@ -65,7 +65,8 @@ fn demo_kpis_match_the_worked_examples() {
         (
             "aocs.rw_unloading",
             &[
-                (KpiKey::UnloadInterval, "17.6 h"),
+                // #858: 面積と圧力中心を各時刻の関節の角度で出す。63341 → 63775 s
+                (KpiKey::UnloadInterval, "17.7 h"),
                 (KpiKey::PeakMomentum, "2.29 mN·m·s"),
             ],
         ),

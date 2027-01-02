@@ -225,23 +225,21 @@ fn surface_geometry(
     m: &mut MissingInputs,
 ) -> Option<DisturbanceGeometry> {
     let derived = needs_boxes(surfaces);
-    let mut boxes = body_boxes::boxes(ctx).boxes;
+    let boxes = body_boxes::boxes(ctx).boxes;
     if derived && boxes.is_empty() {
         m.push(
             Target::any_part("size"),
             "A part with a size (its box gives the area and the centre of pressure of the aerodynamic and solar-pressure surfaces, unless both are written in the AOCS settings)",
         );
     }
-    // 重心と同じ姿勢（`fixed` の関節は書かれた角度）に置く
-    if derived {
-        for b in &mut boxes {
-            if let Some(motion) = pose::fixed_motion(ctx, &b.id, m) {
-                (b.position, b.orientation) = motion.pose(b.position, b.orientation);
-            }
-        }
+    if !derived {
+        return None;
     }
-    derived.then(|| DisturbanceGeometry {
+    // 箱は書かれた姿勢で渡し、解析がサンプルごとに関節の角度（`fixed` なら書かれた角度）へ動かす
+    let joints = pose::joints_of(ctx, boxes.iter().map(|b| b.id.as_str()).collect(), m);
+    Some(DisturbanceGeometry {
         boxes: boxes.into_iter().map(InterferenceBox::from).collect(),
+        joints,
         center_of_mass,
     })
 }
