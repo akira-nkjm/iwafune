@@ -4,6 +4,7 @@
  * 物理は計算しない: 位置・時刻・蝕の区間・太陽の向きはすべて API の値。ここは並べ替えと切り出しだけ。
  */
 import type {
+  CentralBody,
   OrbitView,
   OrbitViewBodies,
   OrbitViewEclipse,
@@ -291,6 +292,8 @@ export function sliceByTime<P extends readonly number[]>(
 /** 位置の列（`path`）のうち、蝕の区間の線（区間ごと。umbra と penumbra を別々に返すので、色は呼び出し側が決める） */
 export interface EclipseLine<P> {
   kind: OrbitViewEclipse["kind"];
+  /** 中心天体でない天体の影か（月の周回での地球の影。色を分ける） */
+  other: boolean;
   points: P[];
 }
 
@@ -299,12 +302,30 @@ export function eclipseLines3d(
   path: OrbitViewPath,
   eclipses: readonly OrbitViewEclipse[],
   phase: number,
+  central: CentralBody,
 ): EclipseLine<Vec3>[] {
   const pts = path.position_m;
   return eclipses
     .filter((e) => e.phase === phase)
-    .map((e) => ({ kind: e.kind, points: sliceByTime(path.t_s, pts, e.start_s, e.end_s, vecAt) }))
+    .map((e) => ({
+      kind: e.kind,
+      other: e.caster !== central,
+      points: sliceByTime(path.t_s, pts, e.start_s, e.end_s, vecAt),
+    }))
     .filter((l) => l.points.length >= 2);
+}
+
+/** 描く区間 1 つの軌道 */
+export interface PhasePath {
+  index: number;
+  path: OrbitViewPath;
+  central: CentralBody;
+}
+
+/** 区間 `index` を、座標系に合わせた位置の列 `path` で描く（区間が無ければ空） */
+export function phasePath(view: OrbitView, index: number, path: OrbitViewPath): PhasePath[] {
+  const phase = view.phases[index];
+  return phase ? [{ index, path, central: phase.central }] : [];
 }
 
 /**
@@ -312,19 +333,19 @@ export function eclipseLines3d(
  * （`muted`）ことにし、`current` をほかの線に隠れないよう最後に置く。
  */
 export function orbitLayers<P>(
-  paths: readonly { index: number; path: OrbitViewPath }[],
+  paths: readonly PhasePath[],
   eclipses: readonly OrbitViewEclipse[],
   transform: (points: readonly Vec3[]) => P[],
   current: number | null,
 ) {
-  return currentLast(paths, current).map(({ index, path }) => ({
+  return currentLast(paths, current).map(({ index, path, central }) => ({
     index,
     muted: isMuted(index, current),
     tone: phaseTone(index),
     points: transform(path.position_m),
-    eclipses: eclipseLines3d(path, eclipses, index).map(({ kind, points }) => ({
-      kind,
-      points: transform(points),
+    eclipses: eclipseLines3d(path, eclipses, index, central).map((e) => ({
+      ...e,
+      points: transform(e.points),
     })),
   }));
 }
@@ -347,11 +368,16 @@ export function eclipseLinesTrack(
   track: OrbitViewGroundTrack,
   eclipses: readonly OrbitViewEclipse[],
   phase: number,
+  central: CentralBody,
 ): EclipseLine<LonLat>[] {
   return eclipses
     .filter((e) => e.phase === phase)
     .flatMap((e) =>
-      trackLinesBetween(track, e.start_s, e.end_s).map((points) => ({ kind: e.kind, points })),
+      trackLinesBetween(track, e.start_s, e.end_s).map((points) => ({
+        kind: e.kind,
+        other: e.caster !== central,
+        points,
+      })),
     );
 }
 
@@ -427,6 +453,45 @@ export function eclipseAt(
     found = e.kind;
   }
   return found;
+}
+
+/** 中心天体でない天体の影の色（解析のグラフの帯 `shadowColor` と同じ） */
+export const OTHER_SHADOW_TONE: Tone = "violet";
+
+/** 影を作る天体 1 つと、その影の段 */
+export interface Shadow {
+  caster: CentralBody;
+  kind: OrbitViewEclipse["kind"];
+}
+
+/** 区間 `phase` の時刻 `t` に入っている影を、影を作る天体ごとに 1 つずつ（同じ天体の中は `eclipseAt` の規則。中心天体が先） */
+export function shadowsAt(view: OrbitView, phase: number, t: number): Shadow[] {
+  return castersOf(view.eclipses, view.phases[phase]?.central).flatMap((caster) => {
+    const own = view.eclipses.filter((e) => e.caster === caster);
+    const kind = eclipseAt(own, phase, t);
+    return kind ? [{ caster, kind }] : [];
+  });
+}
+
+/** 中心天体が `central` の区間に現れる、中心天体のほかの影（天体と段の組。凡例に出す。本影が先） */
+export function otherShadows(view: OrbitView, central: CentralBody): Shadow[] {
+  const seen = view.eclipses.filter(
+    (e) => e.caster !== central && view.phases[e.phase]?.central === central,
+  );
+  return castersOf(seen, central).flatMap((caster) =>
+    (["umbra", "penumbra"] as const)
+      .filter((kind) => seen.some((e) => e.caster === caster && e.kind === kind))
+      .map((kind) => ({ caster, kind })),
+  );
+}
+
+/** 蝕の区間に現れる影を作る天体（重なりなし。中心天体が先） */
+function castersOf(
+  eclipses: readonly OrbitViewEclipse[],
+  central: CentralBody | undefined,
+): CentralBody[] {
+  const all = [...new Set(eclipses.map((e) => e.caster))];
+  return [...all.filter((c) => c === central), ...all.filter((c) => c !== central)];
 }
 
 /** 描いている区間の軌道の広がり（中心天体の半径に対する、中心からの距離の最大。描画の大きさを決める） */

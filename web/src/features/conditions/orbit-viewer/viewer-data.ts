@@ -15,6 +15,7 @@ import {
   isMuted,
   type LonLat,
   missionTime,
+  phasePath,
   phaseTone,
   scale3,
   subSatellitePoint,
@@ -34,7 +35,7 @@ export function centralRadius(view: OrbitView, frame: OrbitViewFrame): number | 
 export function phasePaths(view: OrbitView, enabled: readonly number[]) {
   return enabled.flatMap((index) => {
     const path = view.phases[index]?.path;
-    return path ? [{ index, path }] : [];
+    return path ? phasePath(view, index, path) : [];
   });
 }
 
@@ -65,7 +66,7 @@ export function trackLayers(
       {
         ...line,
         segments: w ? trackLinesBetween(track, w.from, w.to) : whole,
-        eclipses: eclipseLinesTrack(track, eclipsesWithin(view.eclipses, w), index),
+        eclipses: eclipseLinesTrack(track, eclipsesWithin(view.eclipses, w), index, phase.central),
         visibility: showStations
           ? (phase?.earth_overlay?.visibility ?? []).map((station) => ({
               id: station.station_id,

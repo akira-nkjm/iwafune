@@ -24,9 +24,10 @@ import { ViewerLegend, ViewerReadout } from "./ViewerInfo";
 import {
   carryShown,
   earthViews,
-  eclipseAt,
   isHeliocentric,
+  otherShadows,
   phaseTitle,
+  shadowsAt,
   shownPhase,
   spanOf,
   togglePhase,
@@ -176,11 +177,26 @@ export function FrameViewer({
   const spans = useMemo(() => drawnSpans(phase), [phase]);
   const drawnSpan = pickedSpan && spans.includes(pickedSpan) ? pickedSpan : defaultSpan(phase);
   const within = drawnWindow(drawnSpan, phase, t);
-  const eclipseBand = useMemo(() => {
-    const of = (kind: "umbra" | "penumbra") =>
-      current === null ? [] : eclipseBands(view.eclipses, current, kind, span);
-    return { umbra: of("umbra"), penumbra: of("penumbra") };
-  }, [view.eclipses, current, span]);
+  const shadowBands = useMemo(() => {
+    if (current === null) return [];
+    const own = view.phases[current]?.central;
+    return [false, true].flatMap((other) =>
+      (["penumbra", "umbra"] as const)
+        .map((kind) => ({
+          other,
+          kind,
+          ranges: eclipseBands(
+            view.eclipses,
+            current,
+            (e) => e.kind === kind && (e.caster !== own) === other,
+            span,
+          ),
+        }))
+        .filter((b) => b.ranges.length > 0),
+    );
+  }, [view, current, span]);
+  const central = frame?.central;
+  const others = useMemo(() => (central ? otherShadows(view, central) : []), [view, central]);
   const play = usePlayback({
     t,
     setT: setTime,
@@ -290,7 +306,8 @@ export function FrameViewer({
               phase={phase}
               stations={stationReadout}
               t={readoutT}
-              eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
+              shadows={helio ? undefined : shadowsAt(view, current, readoutT)}
+              nameShadows={others.length > 0}
             />
           ) : (
             <p className="text-ink-3 text-xs">{m.time.none}</p>
@@ -341,7 +358,7 @@ export function FrameViewer({
               tools={!track && drawn.length > 1 && <FitChoice value={fit} onChange={setFit} />}
             />
           )}
-          {shown.legend && drawn.length > 0 && (
+          {shown.legend && central && drawn.length > 0 && (
             <div
               className={cn(
                 "pointer-events-none absolute max-w-[60%] rounded-control bg-panel/80 px-2 py-1",
@@ -355,6 +372,8 @@ export function FrameViewer({
                 stations={surface && shown.stations ? stationReadout : []}
                 footprint={surface && shown.footprint}
                 partner={rotatingFrame ? partnerName(rotatingFrame) : undefined}
+                central={central}
+                others={others}
               />
             </div>
           )}
@@ -375,7 +394,7 @@ export function FrameViewer({
             onChange: setPickedSpan,
             note: phase?.path?.repeats ? m.time.drawn.oneRevolution : undefined,
           }}
-          bands={{ span, within, ...eclipseBand }}
+          bands={{ span, within, shadows: shadowBands }}
         />
         <div className="max-h-16 shrink-0 space-y-1 overflow-y-auto">
           {phase?.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}

@@ -4,6 +4,7 @@ import {
   earthPhase,
   heliocentricFixture,
   helioMissionFixture,
+  lunarFixture,
   orbitViewFixture as view,
 } from "@/test/orbit-view";
 import { toPlane } from "./rotating-model";
@@ -19,11 +20,13 @@ import {
   isViewable,
   missionTime,
   orbitLayers,
+  otherShadows,
   phaseGroups,
   phaseTone,
   reconcilePhases,
   scale3,
   sceneExtent,
+  shadowsAt,
   sliceByTime,
   subSatellitePoint,
   sunDirection,
@@ -59,7 +62,7 @@ describe("サンプルの補間", () => {
 describe("蝕の区間の線", () => {
   it("3D の軌道の上の線は、両端を補間した点と、区間の中のサンプルでできる", () => {
     if (!path) throw new Error("fixture");
-    const lines = eclipseLines3d(path, view.eclipses, 0);
+    const lines = eclipseLines3d(path, view.eclipses, 0, "earth");
     expect(lines.map((l) => l.kind)).toEqual(["penumbra", "umbra"]);
     const umbra = lines[1]?.points ?? [];
     // 1500〜2500 s: 始めと終わりの補間点の間に、2000 s のサンプルが 1 つ
@@ -68,7 +71,7 @@ describe("蝕の区間の線", () => {
     expect(umbra[1]).toEqual([-7_000_000, 0, 0]);
     expect(umbra[2]).toEqual([-3_500_000, -3_500_000, 0]);
     // ほかの区間の蝕は含まない
-    expect(eclipseLines3d(path, view.eclipses, 1)).toEqual([]);
+    expect(eclipseLines3d(path, view.eclipses, 1, "earth")).toEqual([]);
   });
 
   it("サンプルの無い所（幅 0 の区間）は線にしない", () => {
@@ -80,7 +83,7 @@ describe("蝕の区間の線", () => {
   it("地上軌跡の上の線は、日付変更線で分かれた線分ごとに時刻で切り出す", () => {
     if (!track) throw new Error("fixture");
     // 半影 1200〜1500 s は最初の線分の中（1000〜1500 s。1200 s は 1000→1500 s の 2/5 で [162, 24]）。本影 1500〜2500 s は 2 つめの線分（1500〜4000 s）の中
-    const lines = eclipseLinesTrack(track, view.eclipses, 0);
+    const lines = eclipseLinesTrack(track, view.eclipses, 0, "earth");
     // 線分の端で重なるだけの区間（長さ 0）は線にしない: 半影と本影の 2 本だけ
     expect(lines).toHaveLength(2);
     const penumbra = lines.find((l) => l.kind === "penumbra");
@@ -102,13 +105,46 @@ describe("蝕の区間の線", () => {
   });
 });
 
+describe("影を作る天体", () => {
+  it("入っている影を天体ごとに 1 つずつ、中心天体を先に挙げる", () => {
+    // 地球の半影 0〜3500 s・本影 1000〜3000 s の中に、月の半影 1200〜1500 s・本影 1500〜2500 s
+    expect(shadowsAt(lunarFixture, 0, 500)).toEqual([{ caster: "earth", kind: "penumbra" }]);
+    expect(shadowsAt(lunarFixture, 0, 2000)).toEqual([
+      { caster: "moon", kind: "umbra" },
+      { caster: "earth", kind: "umbra" },
+    ]);
+    expect(shadowsAt(lunarFixture, 0, 3800)).toEqual([]);
+    expect(shadowsAt(view, 0, 2000)).toEqual([{ caster: "earth", kind: "umbra" }]);
+  });
+
+  it("中心天体のほかの影は、現れる段だけ。中心天体の影しか無ければ空", () => {
+    expect(otherShadows(lunarFixture, "moon")).toEqual([
+      { caster: "earth", kind: "umbra" },
+      { caster: "earth", kind: "penumbra" },
+    ]);
+    expect(otherShadows(view, "earth")).toEqual([]);
+  });
+
+  it("軌道の上の線は、中心天体の影とほかの天体の影を区別する", () => {
+    const lunarPath = lunarFixture.phases[0]?.path;
+    if (!lunarPath) throw new Error("fixture");
+    const lines = eclipseLines3d(lunarPath, lunarFixture.eclipses, 0, "moon");
+    expect(lines.map((l) => [l.kind, l.other])).toEqual([
+      ["penumbra", true],
+      ["umbra", true],
+      ["penumbra", false],
+      ["umbra", false],
+    ]);
+  });
+});
+
 describe("軌道の層", () => {
   it("選んだ区間の順と色を保ち、対応する蝕だけを平面へ写す", () => {
     if (!path) throw new Error("fixture");
     const layers = orbitLayers(
       [
-        { index: 4, path },
-        { index: 0, path },
+        { index: 4, path, central: "earth" },
+        { index: 0, path, central: "earth" },
       ],
       view.eclipses,
       toPlane,
@@ -121,8 +157,8 @@ describe("軌道の層", () => {
     // 時刻を動かす区間は、ほかの線に隠れないよう最後に置く
     const other = orbitLayers(
       [
-        { index: 0, path },
-        { index: 4, path },
+        { index: 0, path, central: "earth" },
+        { index: 4, path, central: "earth" },
       ],
       [],
       toPlane,
@@ -141,7 +177,7 @@ describe("軌道の層", () => {
   it("軌道の点と補間した蝕の両端を同じ縮尺で 3D に写す", () => {
     if (!path) throw new Error("fixture");
     const [layer] = orbitLayers(
-      [{ index: 0, path }],
+      [{ index: 0, path, central: "earth" }],
       view.eclipses,
       (points) => scale3(points, 0.5),
       0,

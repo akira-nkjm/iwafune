@@ -1,9 +1,10 @@
 import { useMemo } from "react";
-import type { OrbitViewEclipse, OrbitViewPath } from "@/api/types";
+import type { OrbitViewEclipse } from "@/api/types";
 import { eclipsesWithin, type TimeWindow } from "./drawn-span";
 import {
   eclipseLines3d,
   orbitLayers,
+  type PhasePath,
   phaseTone,
   sliceByTime,
   type Vec3,
@@ -18,7 +19,7 @@ import {
  * `paths` と `transform` は、時刻が変わっても同じものを渡す。
  */
 export function useWindowedLayers<P>(
-  paths: readonly { index: number; path: OrbitViewPath }[],
+  paths: readonly PhasePath[],
   eclipses: readonly OrbitViewEclipse[],
   transform: (points: readonly Vec3[]) => P[],
   current: number | null,
@@ -38,14 +39,14 @@ export function useWindowedLayers<P>(
     const within = eclipsesWithin(eclipses, { from, to });
     return paths
       .filter((p) => p.index === current)
-      .map(({ index, path }) => ({
+      .map(({ index, path, central }) => ({
         index,
         muted: false,
         tone: phaseTone(index),
         points: transform(sliceByTime(path.t_s, path.position_m, from, to, vecAt)),
-        eclipses: eclipseLines3d(path, within, index).map(({ kind, points }) => ({
-          kind,
-          points: transform(points),
+        eclipses: eclipseLines3d(path, within, index, central).map((e) => ({
+          ...e,
+          points: transform(e.points),
         })),
       }));
   }, [paths, eclipses, transform, current, from, to]);

@@ -16,7 +16,15 @@ import type {
   OrbitViewPhase,
 } from "@/api/types";
 import { type Fit, fittedLayers } from "./fit";
-import { bodiesOf, isMuted, missionTime, type Vec3, vecAt } from "./view-model";
+import {
+  bodiesOf,
+  isMuted,
+  missionTime,
+  type PhasePath,
+  phasePath,
+  type Vec3,
+  vecAt,
+} from "./view-model";
 
 /** 区間 `index` の軌道を、黄道の座標にした `OrbitViewPath`（時刻・周期の別は元の区間のまま）。黄道の座標が無い・時刻と合わなければ null */
 export function eclipticPath(view: OrbitView, index: number): OrbitViewPath | null {
@@ -158,7 +166,7 @@ export const SCENE_EXTENT = 10;
  * 選んだ区間に合わせるときは、ほかの区間を描いても描かなくても変わらない。
  */
 export function sceneScale(
-  paths: readonly { index: number; path: OrbitViewPath }[],
+  paths: readonly Pick<PhasePath, "index" | "path">[],
   rings: readonly (readonly Vec3[])[],
   current: number | null,
   fit: Fit,
@@ -176,13 +184,10 @@ export function sceneScale(
 }
 
 /** 描く区間の黄道の座標の軌道（黄道の座標が無い区間は出さない） */
-export function shownEclipticPaths(
-  view: OrbitView,
-  enabled: readonly number[],
-): { index: number; path: OrbitViewPath }[] {
+export function shownEclipticPaths(view: OrbitView, enabled: readonly number[]): PhasePath[] {
   return enabled.flatMap((index) => {
     const path = eclipticPath(view, index);
-    return path ? [{ index, path }] : [];
+    return path ? phasePath(view, index, path) : [];
   });
 }
 

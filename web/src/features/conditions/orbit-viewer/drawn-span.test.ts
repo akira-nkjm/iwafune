@@ -78,11 +78,11 @@ describe("範囲での切り出し", () => {
 
   it("帯は期間に対する比で、細かい隙間はまとめる", () => {
     const list = [at(0, 100), at(100.1, 200), at(500, 600)];
-    expect(eclipseBands(list, 0, eclipse.kind, 1000)).toEqual([
+    expect(eclipseBands(list, 0, (e) => e.kind === eclipse.kind, 1000)).toEqual([
       [0, 0.2],
       [0.5, 0.6],
     ]);
-    expect(eclipseBands(list, 1, eclipse.kind, 1000)).toEqual([]);
+    expect(eclipseBands(list, 1, (e) => e.kind === eclipse.kind, 1000)).toEqual([]);
   });
 
   it("地上軌跡も、軌跡・蝕・可視を同じ範囲で切り、全体は淡い軌跡だけを残す", () => {

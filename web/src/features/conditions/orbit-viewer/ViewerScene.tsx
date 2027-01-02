@@ -15,7 +15,7 @@ import { type Fit, fittedLayers } from "./fit";
 import { graticuleLines } from "./graticule";
 import type { SurfaceOverlay } from "./overlay-model";
 import { SurfaceFootprint, SurfaceStations } from "./SurfaceOverlays";
-import { type EclipseLine, unit, type Vec3 } from "./view-model";
+import { type EclipseLine, OTHER_SHADOW_TONE, unit, type Vec3 } from "./view-model";
 
 /** 描く区間 1 つ分の軌道（中心天体の半径を 1 とした座標。J2000 の慣性系で、Z が赤道の法線） */
 export interface PathLayer {
@@ -123,7 +123,14 @@ export function ViewerScene({
   );
   const fitted = fittedLayers(layers, fit);
   const pathLines = (l: PathLayer) => (
-    <PathLines key={layerKey(l)} layer={l} ink={ui.ink} ink3={ui.ink3} color={tone[l.tone]} />
+    <PathLines
+      key={layerKey(l)}
+      layer={l}
+      ink={ui.ink}
+      ink3={ui.ink3}
+      other={tone[OTHER_SHADOW_TONE]}
+      color={tone[l.tone]}
+    />
   );
   const ringLines = rings.map((points, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
@@ -296,11 +303,14 @@ const PathLines = memo(function PathLines({
   color,
   ink,
   ink3,
+  other,
 }: {
   layer: PathLayer;
   color: string;
   ink: string;
   ink3: string;
+  /** 中心天体でない天体の影の色 */
+  other: string;
 }) {
   const opacity = layerOpacity(layer) ?? 1;
   const pale = opacity < 1;
@@ -311,7 +321,7 @@ const PathLines = memo(function PathLines({
           // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
           key={i}
           points={e.points}
-          color={e.kind === "umbra" ? ink : ink3}
+          color={e.other ? other : e.kind === "umbra" ? ink : ink3}
           lineWidth={e.kind === "umbra" ? 7 : 6}
           transparent
           opacity={(e.kind === "umbra" ? 0.55 : 0.3) * opacity}

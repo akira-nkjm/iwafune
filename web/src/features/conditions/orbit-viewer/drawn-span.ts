@@ -85,19 +85,19 @@ export function eclipsesWithin(
 
 /**
  * スライダーの下の帯に塗る蝕の範囲（期間に対する比 0〜1）。帯の画素より細かい隙間は 1 つにまとめる（何千回もの蝕を
- * 1 つずつ描かないように）。
+ * 1 つずつ描かないように）。`of` で段と天体を選ぶ。
  */
 export function eclipseBands(
   eclipses: readonly OrbitViewEclipse[],
   phase: number,
-  kind: OrbitViewEclipse["kind"],
+  of: (e: OrbitViewEclipse) => boolean,
   span: number,
 ): [number, number][] {
   const gap = 1 / 2000;
   const out: [number, number][] = [];
   if (!(span > 0)) return out;
   for (const e of eclipses) {
-    if (e.phase !== phase || e.kind !== kind) continue;
+    if (e.phase !== phase || !of(e)) continue;
     const [from, to] = [e.start_s / span, Math.min(e.end_s / span, 1)];
     const last = out[out.length - 1];
     if (last && from - last[1] < gap) last[1] = Math.max(last[1], to);

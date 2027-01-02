@@ -10,7 +10,7 @@ import { inWindow, type PlotSize } from "./plane-window";
 import { type Bounds, edgeArrow, niceTicks, type Pt, type Window } from "./rotating-model";
 import { useBoxSize } from "./use-box-size";
 import { usePlaneWindow } from "./use-plane-window";
-import type { EclipseLine } from "./view-model";
+import { type EclipseLine, OTHER_SHADOW_TONE } from "./view-model";
 
 /** 描く区間 1 つ分の軌跡（回転座標系の x–y 平面） */
 export interface PlaneLayer {
@@ -311,7 +311,7 @@ const PlaneLines = memo(function PlaneLines({
               // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
               key={i}
               points={line(e.points)}
-              stroke={uiVar.ink}
+              stroke={e.other ? toneVar[OTHER_SHADOW_TONE] : uiVar.ink}
               strokeWidth={6}
               opacity={e.kind === "umbra" ? 0.5 : 0.2}
             />
