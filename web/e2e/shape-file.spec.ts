@@ -43,12 +43,12 @@ test("a STEP file chosen in the layout is converted, saved and drawn", async ({
 }) => {
   await gui.open(gui.sidebar.getByTestId("nav-layout"));
   await gui.main.getByRole("treeitem", { name: "OBC", exact: true }).click();
-  const choose = (size: readonly [number, number, number]) =>
+  const choose = (size: readonly [number, number, number], name = "my box.step") =>
     gui.main
       .getByLabel("Choose a STEP or GLB file…")
       .and(gui.main.locator("input"))
       .setInputFiles({
-        name: "my box.step",
+        name,
         mimeType: "application/step",
         buffer: Buffer.from(boxStep(size)),
       });
@@ -86,7 +86,12 @@ test("a STEP file chosen in the layout is converted, saved and drawn", async ({
     .getByRole("listitem")
     .filter({ hasText: "already exists with different contents" });
   await expect(asked).toContainText("Shape file of OBC");
+  // 答える前に別のファイルを取り込んでいても、置き換えたファイルを部品が使う
+  await gui.main.getByRole("treeitem", { name: "OBC", exact: true }).click();
+  await choose([300, 200, 100], "other.step");
+  await expect(gui.main.getByText("shapes/other.glb", { exact: true })).toBeVisible();
   await asked.getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(gui.main.getByText("shapes/my_box.glb", { exact: true })).toBeVisible();
   await expect(notices).toContainText("OBC: my_box.glb is 500 mm × 200 mm × 100 mm");
   await gui.settled();
 });

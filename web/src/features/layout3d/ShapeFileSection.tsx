@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { useApplyOps } from "@/api/ops";
-import { useSaveShapeFile } from "@/api/shapes";
+import { shapeFileOf, useLatestShapeFile, useSaveShapeFile } from "@/api/shapes";
 import type { PartRow } from "@/api/types";
 import { useT } from "@/i18n";
 import { DetailSection } from "@/kit/detail/DetailSection";
@@ -36,8 +36,8 @@ export function ShapeFileSection({ part }: { part: PartRow }) {
       mounted.current = false;
     };
   }, []);
-  const value = part.values.shape_file?.value;
-  const current = value?.type === "text" && value.value !== "" ? value.value : null;
+  const latestShapeFile = useLatestShapeFile();
+  const current = shapeFileOf(part);
 
   const failure = (file: string, error: Error) =>
     L.importFailed(file, error instanceof ShapeFileError ? L.reason[error.reason] : error.message);
@@ -71,7 +71,8 @@ export function ShapeFileSection({ part }: { part: PartRow }) {
       return;
     }
     setState({ kind: "idle" });
-    if (file !== current)
+    // 待っている間（通知の答えなど）に、部品の形状ファイルが替わっていることがある
+    if (file !== latestShapeFile(part.id))
       apply.mutate({
         ops: [
           {
