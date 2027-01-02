@@ -1,8 +1,8 @@
 import { House, ZoomIn, ZoomOut } from "lucide-react";
-import { memo, useId } from "react";
+import { memo, type ReactNode, useId } from "react";
 import { useT } from "@/i18n";
 import { ViewHelp } from "@/kit/view/ViewHelp";
-import { ViewButton, ViewToolbar } from "@/kit/view/ViewToolbar";
+import { ViewButton, ViewCorner, ViewToolbar } from "@/kit/view/ViewToolbar";
 import { type Tone, toneVar, uiVar } from "@/lib/tone";
 import { NOTCH_ZOOM_STEP } from "@/lib/wheel-input";
 import { useFormatted } from "@/quantity/use-formatted";
@@ -18,6 +18,8 @@ export interface PlaneLayer {
   index: number;
   tone: Tone;
   points: readonly Pt[];
+  /** 時刻を動かす区間でないので、細く淡く描く */
+  muted: boolean;
   eclipses: readonly EclipseLine<Pt>[];
 }
 
@@ -63,6 +65,8 @@ export interface EquiPlaneProps {
   axes: { x: string; y: string };
   /** `data-testid` の接頭辞（`rotating` なら `rotating-plane`・`rotating-path` …） */
   testPrefix: string;
+  /** 図の右上の、拡大・縮小の帯の隣に置くもの */
+  tools?: ReactNode;
 }
 
 // 置き場所いっぱいに描く。SVG の座標は画面の px と一致する。軸の目盛りの余白を左と下に取る
@@ -74,6 +78,8 @@ const MIN_PLOT = 40;
 /** 目盛りの間隔のめやす [px]（文字が隣と重ならない間隔） */
 const TICK_PX = { x: 130, y: 80 };
 const FONT = 11;
+/** 時刻を動かす区間でない軌跡の濃さ */
+export const MUTED_OPACITY = 0.45;
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** 窓 `w` のときの、長さ 1 m の図の長さと、位置 [m] → 図の座標 */
@@ -105,6 +111,7 @@ export function EquiPlane({
   label,
   axes,
   testPrefix,
+  tools,
 }: EquiPlaneProps) {
   const clip = useId().replace(/:/g, "");
   const { ref, size } = useBoxSize<HTMLDivElement>(INITIAL);
@@ -120,7 +127,7 @@ export function EquiPlane({
   const seen = (p: Pt | null | undefined): p is Pt => !!p && inWindow(w, p);
   return (
     <div ref={ref} className="relative h-full overflow-hidden bg-panel-2">
-      <PlaneToolbar moved={moved} onZoom={zoomBy} onHome={home} />
+      <PlaneToolbar moved={moved} onZoom={zoomBy} onHome={home} tools={tools} />
       <svg
         ref={svg}
         {...handlers}
@@ -283,7 +290,7 @@ const PlaneLines = memo(function PlaneLines({
         />
       ))}
       {layers.map((l) => (
-        <g key={l.index}>
+        <g key={l.index} opacity={l.muted ? MUTED_OPACITY : undefined}>
           {l.eclipses.map((e, i) => (
             <polyline
               // biome-ignore lint/suspicious/noArrayIndexKey: 並べ替えない固定の並び
@@ -298,7 +305,7 @@ const PlaneLines = memo(function PlaneLines({
             data-testid={`${testPrefix}-path`}
             points={line(l.points)}
             stroke={toneVar[l.tone]}
-            strokeWidth={1.75}
+            strokeWidth={l.muted ? 1 : 1.75}
           />
         </g>
       ))}
@@ -311,25 +318,29 @@ function PlaneToolbar({
   moved,
   onZoom,
   onHome,
+  tools,
 }: {
   moved: boolean;
+  tools: ReactNode;
   onZoom: (factor: number) => void;
   onHome: () => void;
 }) {
   const L = useT().systems.layout3d;
   return (
-    <ViewToolbar className="absolute top-3 right-3 z-10 bg-panel/90">
-      <ViewButton label={L.zoomOut} onClick={() => onZoom(1 / NOTCH_ZOOM_STEP)}>
-        <ZoomOut size={14} aria-hidden />
-      </ViewButton>
-      <ViewButton label={L.zoomIn} onClick={() => onZoom(NOTCH_ZOOM_STEP)}>
-        <ZoomIn size={14} aria-hidden />
-      </ViewButton>
-      <ViewButton label={L.home} disabled={!moved} onClick={onHome}>
-        <House size={14} aria-hidden />
-      </ViewButton>
-      <ViewHelp view="plane" />
-    </ViewToolbar>
+    <ViewCorner before={tools}>
+      <ViewToolbar className="bg-panel/90">
+        <ViewButton label={L.zoomOut} onClick={() => onZoom(1 / NOTCH_ZOOM_STEP)}>
+          <ZoomOut size={14} aria-hidden />
+        </ViewButton>
+        <ViewButton label={L.zoomIn} onClick={() => onZoom(NOTCH_ZOOM_STEP)}>
+          <ZoomIn size={14} aria-hidden />
+        </ViewButton>
+        <ViewButton label={L.home} disabled={!moved} onClick={onHome}>
+          <House size={14} aria-hidden />
+        </ViewButton>
+        <ViewHelp view="plane" />
+      </ViewToolbar>
+    </ViewCorner>
   );
 }
 

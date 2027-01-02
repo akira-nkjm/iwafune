@@ -1,7 +1,8 @@
 import { House, RotateCcw, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
+import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { ViewHelp } from "@/kit/view/ViewHelp";
-import { ViewButton, ViewToolbar } from "@/kit/view/ViewToolbar";
+import { ViewButton, ViewCorner, ViewToolbar } from "@/kit/view/ViewToolbar";
 import { NOTCH_ZOOM_STEP } from "@/lib/wheel-input";
 
 /**
@@ -12,6 +13,7 @@ export function ViewControls3D({
   onRoll,
   onHome,
   cube = true,
+  before,
 }: {
   /** 画面の中心へ向けた拡大率（>1 で拡大）を渡す */
   onZoom: (factor: number) => void;
@@ -20,22 +22,26 @@ export function ViewControls3D({
   onHome: () => void;
   /** ビューキューブを出しているか */
   cube?: boolean;
+  /** 右上の帯の左に置くもの（図の範囲の選択など） */
+  before?: ReactNode;
 }) {
   const L = useT().systems.layout3d;
   return (
     <>
-      <ViewToolbar className="absolute top-3 right-3 bg-panel/90">
-        <ViewButton label={L.zoomOut} onClick={() => onZoom(1 / NOTCH_ZOOM_STEP)}>
-          <ZoomOut size={14} aria-hidden />
-        </ViewButton>
-        <ViewButton label={L.zoomIn} onClick={() => onZoom(NOTCH_ZOOM_STEP)}>
-          <ZoomIn size={14} aria-hidden />
-        </ViewButton>
-        <ViewButton label={L.home} onClick={onHome}>
-          <House size={14} aria-hidden />
-        </ViewButton>
-        <ViewHelp view="3d" />
-      </ViewToolbar>
+      <ViewCorner before={before}>
+        <ViewToolbar className="bg-panel/90">
+          <ViewButton label={L.zoomOut} onClick={() => onZoom(1 / NOTCH_ZOOM_STEP)}>
+            <ZoomOut size={14} aria-hidden />
+          </ViewButton>
+          <ViewButton label={L.zoomIn} onClick={() => onZoom(NOTCH_ZOOM_STEP)}>
+            <ZoomIn size={14} aria-hidden />
+          </ViewButton>
+          <ViewButton label={L.home} onClick={onHome}>
+            <House size={14} aria-hidden />
+          </ViewButton>
+          <ViewHelp view="3d" />
+        </ViewToolbar>
+      </ViewCorner>
       {cube && (
         // ビューキューブ（右下、中心が端から 64 px、対角の半分が約 52 px）の右上
         <div
