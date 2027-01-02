@@ -286,3 +286,61 @@ fn reset_returns_to_the_base_and_unknown_configurations_are_refused() {
     let op = edit::place_body_op(&ws, "R", &m(0.3, 0.7, 0.1), None, Some("STOWED")).unwrap();
     assert_eq!(written(&op), ([0.3, 0.7, 0.1], None));
 }
+
+/// 3D で角度を変えて見るための関節の動き。A を位置 (0.1, 0, 0) m・Z まわり +90° に置くと、部品座標の軸 +X は機体の +Y。
+/// B は A に取り付くので、A の関節が B も動かす。形態 S は A を (0.3, 0, 0) m・回さない姿勢に置き、則を 60° の `fixed` にする。
+#[test]
+fn the_joint_motion_follows_the_pose_and_the_law_of_the_configuration() {
+    let (dir, _) = project();
+    std::fs::write(
+        dir.path().join("parts/A.toml"),
+        format!(
+            "kind = \"structure\"\n\n[mount]\non = \"R\"\n\n[pose]\nposition    = {{ x = 0.1, y = 0.0, z = 0.0, unit = \"m\" }}\norientation = {{ w = {H}, x = 0.0, y = 0.0, z = {H} }}\n\n[joint]\naxis  = {{ x = 2.0, y = 0.0, z = 0.0 }}\nlaw   = \"sun_tracking\"\ntrack = {{ x = 0.0, y = 0.0, z = 1.0 }}\nrange = {{ min = -90.0, max = 90.0, unit = \"deg\" }}\n\n[mount_points.P]\nposition = {{ x = 0.0, y = 0.2, z = 0.0, unit = \"m\" }}\n"
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("configurations")).unwrap();
+    std::fs::write(
+        dir.path().join("configurations/S.toml"),
+        "[pose.A]\nposition = { x = 0.3, y = 0.0, z = 0.0, unit = \"m\" }\n\n[joint.A]\nlaw   = \"fixed\"\nangle = { value = 60.0, unit = \"deg\" }\n",
+    )
+    .unwrap();
+    let ws = Workspace::open(dir.path()).unwrap();
+    let rows = |configuration: Option<&str>| {
+        query::list_parts(
+            &ws,
+            &PartsQuery {
+                configuration: configuration.map(str::to_owned),
+                ..PartsQuery::default()
+            },
+        )
+        .unwrap()
+    };
+    let near = |a: [f64; 3], b: [f64; 3]| {
+        assert!(
+            a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12),
+            "{a:?} != {b:?}"
+        );
+    };
+    let find = |rows: &[PartRow], id: &str| rows.iter().find(|p| p.id == id).unwrap().clone();
+
+    let base = rows(None);
+    let a = find(&base, "A").joint_motion.unwrap();
+    near(a.pivot, [0.1, 0.0, 0.0]);
+    near(a.axis, [0.0, 1.0, 0.0]);
+    let quarter = std::f64::consts::FRAC_PI_2;
+    assert!(
+        a.range
+            .is_some_and(|[lo, hi]| (lo + quarter).abs() < 1e-12 && (hi - quarter).abs() < 1e-12)
+    );
+    assert_eq!(a.fixed_angle, None);
+    assert_eq!(find(&base, "A").moved_by, ["A"]);
+    assert_eq!(find(&base, "B").moved_by, ["A"]);
+    assert!(find(&base, "B").joint_motion.is_none());
+    assert!(find(&base, "R").moved_by.is_empty());
+
+    let s = find(&rows(Some("S")), "A").joint_motion.unwrap();
+    near(s.pivot, [0.3, 0.0, 0.0]);
+    near(s.axis, [1.0, 0.0, 0.0]);
+    assert!((s.fixed_angle.unwrap() - 60_f64.to_radians()).abs() < 1e-12);
+}

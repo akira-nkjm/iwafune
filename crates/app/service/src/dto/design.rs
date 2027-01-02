@@ -139,6 +139,14 @@ pub struct PartRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub joint: Option<super::JointView>,
+    /// 部品自身の関節の動き（支点・軸・範囲。機体座標。関節が無いか、値が読めなければ省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub joint_motion: Option<super::JointMotionView>,
+    /// この部品を動かす関節を持つ部品の ID（自分と取付の祖先。近いほうから。無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub moved_by: Vec<String>,
     /// 機体座標での位置・姿勢（取付のある部品と、取付の根。どちらでもない未配置の部品は null）
     pub body: Option<BodyPoseView>,
     /// 3D に描く噴流と視野の円錐（部品座標。遮りの判定 `structure.cone_clearance` と同じ頂点・軸・半角。無ければ省く）

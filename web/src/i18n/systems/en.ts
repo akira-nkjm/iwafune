@@ -376,6 +376,16 @@ export const systemsEn: typeof systemsJa = {
       empty: "No part has derived body coordinates yet (set a mount and position to see it)",
       moved: (id: string) => `Moved ${id}`,
       placementOf: (id: string) => `Placement of ${id}`,
+      joint: {
+        title: "Joint angle (view only)",
+        angle: "Joint angle",
+        written: "Written pose (0°)",
+        fixed: (angle: string) => `Written angle (${angle})`,
+        hint: "Turns the part and everything mounted on it in the view. The design does not change.",
+        shown: (joints: string) =>
+          `Showing ${joints}. The center of mass is hidden, and parts cannot be dragged.`,
+        reset: "Back to the written pose",
+      },
       hint: "Select a box to edit its mount, position and orientation numerically.",
       noSize: "No size is set yet, so it is drawn as a mount-point marker (diamond).",
       unplaced: "Unplaced",

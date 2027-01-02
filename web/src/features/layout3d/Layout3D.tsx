@@ -20,6 +20,8 @@ import { cn } from "@/lib/cn";
 import { useScheme } from "@/lib/theme";
 import { findingHex } from "@/lib/tone";
 import { HelperToggles } from "./HelperToggles";
+import { JointAngleControls, JointPoseNotice } from "./JointAngleControls";
+import { activeAngles, type JointAngles, posedBoxes } from "./joint-pose";
 import { LayoutBrowser } from "./LayoutBrowser";
 import { Scene3D, type SceneEdit, type TransformMode } from "./Scene3D";
 import { ShapeNotices } from "./ShapeNotices";
@@ -49,6 +51,8 @@ const SNAPS = [
 const DEFAULT_SNAP = SNAPS[1];
 /** 最初は隠した部品が無い */
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
+/** 最初はどの関節も書かれた姿勢（角度 0） */
+const WRITTEN_POSE: JointAngles = new Map();
 
 /** 構造の配置の編集: 箱を選んで動かし、離すと Place を 1 回送る。重心の点も出す */
 interface PlacementProps {
@@ -251,7 +255,13 @@ function Layout3DFrame({
   const placed = useMemo(() => new Set(boxes.map((b) => b.id)), [boxes]);
   const cones = useMemo(() => conesOf(design), [design]);
   const shapeFiles = useShapeFiles(design);
-  const shown = boxes.filter((b) => !hidden.has(b.id));
+  // 関節の角度を変えて見る（配置のページだけ。設計は変えない）。形態を替えたら書かれた姿勢に戻す（則と範囲の基準の姿勢が変わるため）
+  const [view, setView] = useState({ configuration, angles: WRITTEN_POSE });
+  const angles = fill && view.configuration === configuration ? view.angles : WRITTEN_POSE;
+  const turned = useMemo(() => activeAngles(design.parts, angles), [design, angles]);
+  const posed = useMemo(() => posedBoxes(boxes, design.parts, angles), [boxes, design, angles]);
+  const moving = turned.length > 0;
+  const shown = posed.filter((b) => !hidden.has(b.id));
   // ツリーで押した部品は選び、視点を寄せる（3D で押したときは選ぶだけ）
   const pick = (id: string) => {
     setSelected(id);
@@ -361,9 +371,11 @@ function Layout3DFrame({
               dimensions={dimensions}
               selected={selected}
               onSelect={setSelected}
-              com={com}
+              // 重心は書かれた姿勢のものなので、関節を動かして見せている間は出さない
+              com={moving ? null : com}
               axes={showAxes ? axesOf(design) : null}
-              edit={edit}
+              // 配置の編集は書かれた姿勢に対してだけ行う
+              edit={moving ? undefined : edit}
               structureOpacity={fill ? structureOpacity : undefined}
               helpers={helpers}
               focus={focus ?? null}
@@ -377,6 +389,12 @@ function Layout3DFrame({
           )}
           {boxes.length > 0 && (
             <ViewControls3D onZoom={zoomBy} onRoll={rollBy} onHome={goHome} cube={helpers.gizmo} />
+          )}
+          {moving && (
+            <JointPoseNotice
+              angles={turned}
+              onReset={() => setView({ configuration, angles: WRITTEN_POSE })}
+            />
           )}
           {overlay && (
             <div className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-1.5rem)] rounded-control bg-panel/90 px-2 py-1">
@@ -406,6 +424,12 @@ function Layout3DFrame({
             onSelect={pick}
             unplaced={unplaced}
             readOnly={!edit}
+            angles={angles}
+            onAngle={
+              fill
+                ? (id, angle) => setView({ configuration, angles: new Map(angles).set(id, angle) })
+                : undefined
+            }
             className={cn(
               "order-3 @min-[700px]:order-none",
               fill
@@ -427,6 +451,8 @@ function Inspector({
   onSelect,
   unplaced,
   readOnly,
+  angles,
+  onAngle,
   className,
 }: {
   design: DesignView;
@@ -436,6 +462,9 @@ function Inspector({
   unplaced: string[];
   /** 配置の欄を編集できない（箱を動かす手段が渡っていない間。3D と同じく、別の形態の姿勢を上書きしない） */
   readOnly: boolean;
+  /** 見せている関節の角度と、その変更（無ければ関節の欄を出さない） */
+  angles: JointAngles;
+  onAngle?: (id: string, angle: number) => void;
   className?: string;
 }) {
   const L = useT().systems.layout3d;
@@ -445,16 +474,27 @@ function Inspector({
       className={cn("min-w-0 overflow-y-auto border-line border-t p-3 wrap-anywhere", className)}
     >
       {part ? (
-        <DetailSection title={L.placementOf(part.id)}>
-          {!hasSize(part) && <p className="mb-2 text-ink-3 text-xs">{L.noSize}</p>}
-          <PlacementSection
-            key={JSON.stringify([part.id, design.project.revision, configuration, part.mount])}
-            design={design}
-            part={part}
-            configuration={configuration}
-            readOnly={readOnly}
-          />
-        </DetailSection>
+        <>
+          {onAngle && part.joint_motion && (
+            <div className="mb-4">
+              <JointAngleControls
+                joint={part.joint_motion}
+                angle={angles.get(part.id) ?? 0}
+                onChange={(angle) => onAngle(part.id, angle)}
+              />
+            </div>
+          )}
+          <DetailSection title={L.placementOf(part.id)}>
+            {!hasSize(part) && <p className="mb-2 text-ink-3 text-xs">{L.noSize}</p>}
+            <PlacementSection
+              key={JSON.stringify([part.id, design.project.revision, configuration, part.mount])}
+              design={design}
+              part={part}
+              configuration={configuration}
+              readOnly={readOnly}
+            />
+          </DetailSection>
+        </>
       ) : (
         <div className="space-y-2 text-xs">
           <p className="text-ink-3">{L.hint}</p>

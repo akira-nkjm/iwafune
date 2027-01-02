@@ -88,7 +88,8 @@ mod pose;
 pub use mode_levels::{ModeLevels, ModeLevelsView};
 pub use net_class::{NetHub, PowerClass};
 pub use pose::{
-    BodyPoseView, JointOverrideView, JointView, MountPointView, MountView, PoseQuantities,
+    BodyPoseView, JointMotionView, JointOverrideView, JointView, MountPointView, MountView,
+    PoseQuantities,
 };
 mod power_modes;
 pub use power_modes::*;

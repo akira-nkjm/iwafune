@@ -279,6 +279,7 @@ export type * from "./Joint";
 export type * from "./JointAngleInterval";
 export type * from "./JointAngleSummary";
 export type * from "./JointLaw";
+export type * from "./JointMotionView";
 export type * from "./JointOverride";
 export type * from "./JointOverrideSite";
 export type * from "./JointOverrideView";
