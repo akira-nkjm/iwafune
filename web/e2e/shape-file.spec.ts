@@ -36,7 +36,11 @@ test("a part's shape file is drawn, and a file that cannot be drawn is named", a
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
 
-test("a STEP file chosen in the layout is converted, saved and drawn", async ({ gui, project }) => {
+test("a STEP file chosen in the layout is converted, saved and drawn", async ({
+  gui,
+  page,
+  project,
+}) => {
   await gui.open(gui.sidebar.getByTestId("nav-layout"));
   await gui.main.getByRole("treeitem", { name: "OBC", exact: true }).click();
   const choose = (size: readonly [number, number, number]) =>
@@ -60,6 +64,30 @@ test("a STEP file chosen in the layout is converted, saved and drawn", async ({ 
   await expect(notices).toContainText("300 mm × 200 mm × 100 mm");
   await gui.main.getByRole("button", { name: "Replace", exact: true }).click();
   await expect(notices).toContainText("OBC: my_box.glb is 400 mm × 200 mm × 100 mm");
+
+  // 保存の返事が来る前に別の部品を選んでも、確認は通知で出て、そこから置き換えられる
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/shapes/my_box.glb", async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  const saving = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/shapes/my_box.glb"),
+  );
+  await choose([500, 200, 100]);
+  await saving;
+  await gui.main.getByRole("treeitem", { name: "STT", exact: true }).click();
+  await expect(gui.main.getByText("Placement of STT")).toBeVisible();
+  release();
+  const asked = page
+    .getByRole("listitem")
+    .filter({ hasText: "already exists with different contents" });
+  await expect(asked).toContainText("Shape file of OBC");
+  await asked.getByRole("button", { name: "Replace", exact: true }).click();
+  await expect(notices).toContainText("OBC: my_box.glb is 500 mm × 200 mm × 100 mm");
   await gui.settled();
 });
 

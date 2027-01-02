@@ -353,6 +353,7 @@ export const systemsEn: typeof systemsJa = {
       },
       shapeFile: {
         title: "Shape file",
+        titleOf: (part: string) => `Shape file of ${part}`,
         none: "No shape file. The part is drawn from its size and shape.",
         choose: "Choose a STEP or GLB file…",
         hint: "STEP is converted to GLB in this browser. Only the GLB is saved in the design (shapes/).",

@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { ApiError } from "@/api/client";
 import { useApplyOps } from "@/api/ops";
 import { useSaveShapeFile } from "@/api/shapes";
@@ -19,7 +20,8 @@ type State =
 
 /**
  * 選んだ部品の形状ファイル: STEP か GLB を選ぶと、GLB にして設計の `shapes/` に保存し、部品の `shape_file` に名前を書く。
- * 描けないファイルは、保存する前に断る。
+ * 描けないファイルは、保存する前に断る。取り込みの途中で別の部品を選ぶか画面を離れると、この欄は消えるが取り込みは続くので、
+ * そのあとの失敗と置き換えの確認は通知で出す。
  */
 export function ShapeFileSection({ part }: { part: PartRow }) {
   const L = useT().systems.layout3d.shapeFile;
@@ -27,17 +29,45 @@ export function ShapeFileSection({ part }: { part: PartRow }) {
   const saveShapeFile = useSaveShapeFile();
   const apply = useApplyOps();
   const [state, setState] = useState<State>({ kind: "idle" });
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const value = part.values.shape_file?.value;
   const current = value?.type === "text" && value.value !== "" ? value.value : null;
+
+  const failure = (file: string, error: Error) =>
+    L.importFailed(file, error instanceof ShapeFileError ? L.reason[error.reason] : error.message);
+
+  const fail = (file: string, error: Error) => {
+    if (mounted.current) setState({ kind: "failed", file, error });
+    else toast.error(L.titleOf(part.id), { description: failure(file, error) });
+  };
+
+  const askToReplace = (file: string, glb: ArrayBuffer) => {
+    if (mounted.current) {
+      setState({ kind: "exists", file, glb });
+      return;
+    }
+    toast(L.titleOf(part.id), {
+      description: L.exists(file),
+      // 答えるまで消さない
+      duration: Number.POSITIVE_INFINITY,
+      action: { label: L.replace, onClick: () => void save(file, glb, true) },
+      cancel: { label: L.cancel, onClick: () => {} },
+    });
+  };
 
   const save = async (file: string, glb: ArrayBuffer, replace: boolean) => {
     setState({ kind: "working" });
     try {
       await saveShapeFile(file, glb, replace);
     } catch (e) {
-      if (e instanceof ApiError && e.code === "already_exists")
-        setState({ kind: "exists", file, glb });
-      else setState({ kind: "failed", file, error: asError(e) });
+      if (e instanceof ApiError && e.code === "already_exists") askToReplace(file, glb);
+      else fail(file, asError(e));
       return;
     }
     setState({ kind: "idle" });
@@ -64,7 +94,7 @@ export function ShapeFileSection({ part }: { part: PartRow }) {
       (await parseShapeFile(glb)).dispose();
       await save(shapeName(source.name, part.id), glb, false);
     } catch (e) {
-      setState({ kind: "failed", file: source.name, error: asError(e) });
+      fail(source.name, asError(e));
     }
   };
 
@@ -93,12 +123,7 @@ export function ShapeFileSection({ part }: { part: PartRow }) {
         {state.kind === "working" && <Working label={L.working} />}
         {state.kind === "failed" && (
           <p role="alert" className="text-neg-ink">
-            {L.importFailed(
-              state.file,
-              state.error instanceof ShapeFileError
-                ? L.reason[state.error.reason]
-                : state.error.message,
-            )}
+            {failure(state.file, state.error)}
           </p>
         )}
         {state.kind === "exists" && (

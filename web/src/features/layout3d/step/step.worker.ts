@@ -14,5 +14,6 @@ self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
   } catch {
     // `result` に、どこまで進んだかに合う理由が入っている
   }
-  self.postMessage(result);
+  // GLB は写さずに渡す（大きいと数十 MB になる）
+  self.postMessage(result, { transfer: "glb" in result ? [result.glb.buffer] : [] });
 };

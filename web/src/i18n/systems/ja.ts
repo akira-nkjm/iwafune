@@ -343,6 +343,7 @@ export const systemsJa = {
       },
       shapeFile: {
         title: "形状ファイル",
+        titleOf: (part: string) => `${part} の形状ファイル`,
         none: "形状ファイルはありません。size と shape の形で描いています。",
         choose: "STEP か GLB を選ぶ…",
         hint: "STEP は、このブラウザの中で GLB に変換します。設計（shapes/）に保存するのは GLB だけです。",

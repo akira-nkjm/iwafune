@@ -24,5 +24,5 @@ it.each([
   vi.resetModules();
   await import("./step.worker");
   await scope.onmessage({ data: new ArrayBuffer(4) });
-  expect(scope.postMessage.mock.calls).toEqual([[{ failure }]]);
+  expect(scope.postMessage.mock.calls).toEqual([[{ failure }, { transfer: [] }]]);
 });
