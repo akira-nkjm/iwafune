@@ -1,14 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
-import type {
-  CentralBody,
-  DesignView,
-  OrbitView,
-  OrbitViewFrame,
-  OrbitViewRotatingFrame,
-} from "@/api/types";
+import { ListTree, X } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { DesignView, OrbitView, OrbitViewFrame, OrbitViewRotatingFrame } from "@/api/types";
 import { localized, useT } from "@/i18n";
-import { Segmented } from "@/kit/selection/Segmented";
 import { cn } from "@/lib/cn";
+import { Button } from "@/ui/button";
 import type { Fit } from "./fit";
 import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
@@ -25,34 +20,20 @@ import { FitChoice, FrameChoices, type ShownItem, ShownMenu } from "./ViewerChoi
 import { Drawing, type ShownOptions } from "./ViewerDrawing";
 import { ViewerLegend, ViewerReadout } from "./ViewerInfo";
 import {
-  currentPhase,
+  carryShown,
   earthViews,
   eclipseAt,
   isHeliocentric,
   phaseTitle,
-  reconcilePhases,
+  shownPhase,
   spanOf,
   togglePhase,
-  unframedIndices,
   viewableIndices,
 } from "./view-model";
 import { centralRadius } from "./viewer-data";
 
 /** 時刻の読み出しを更新する間隔 [ms]（再生中。読み出しの整形は API を呼ぶので間引く） */
 const READOUT_MS = 250;
-
-/** ほかのフレームの区間（`phases` の添字 → そのフレーム） */
-function otherFramePhases(
-  frames: readonly OrbitViewFrame[],
-  frame: OrbitViewFrame,
-): Map<number, OrbitViewFrame> {
-  const out = new Map<number, OrbitViewFrame>();
-  for (const f of frames) {
-    if (f.central === frame.central) continue;
-    for (const i of f.phases) out.set(i, f);
-  }
-  return out;
-}
 
 /** 組のもう一方の天体の表示名（凡例の「…の向き」に使う） */
 function partnerName(rf: OrbitViewRotatingFrame): string | undefined {
@@ -107,67 +88,55 @@ export interface ViewerInitial {
 }
 
 /**
- * 1 つの中心天体のフレームのビューワー: フェーズの一覧（描く・時刻を動かす区間）・図の見方の選択（1 段）・描画・時刻の操作・読み出し。
- * 幅があるときは置き場所の高さに収め、一覧と読み出しだけがそれぞれの中でスクロールする（図と時刻の操作はいつも見える）。
+ * 軌道のビューワー: 左の欄（フェーズの一覧と、この時刻の値）・図の見方の選択（1 段）・描画・時刻の操作。
+ * 描く中心天体のフレームは、時刻を動かすフェーズで決まる。置き場所の高さに収め、一覧だけがスクロールする（図と時刻の操作は
+ * いつも見える）。幅が狭いときは左の欄を畳み、ボタンで図の上に開く。
  * 状態（描くフェーズ・時刻を動かす区間・見方・図に出すもの・時刻）はここが持ち、描画は `Drawing`。
  */
 export function FrameViewer({
   view,
-  frame,
   frames,
-  onFrame,
   design,
   initial,
 }: {
   view: OrbitView;
-  frame: OrbitViewFrame;
+  /** 見られるフレーム（1 つ以上） */
   frames: readonly OrbitViewFrame[];
-  onFrame: (central: CentralBody) => void;
   design: DesignView | undefined;
   initial?: ViewerInitial;
 }) {
   const m = useT().conditions.viewer;
-  const radius = centralRadius(view, frame);
-  const viewable = useMemo(() => viewableIndices(view, frame), [view, frame]);
-  const [enabled, setEnabled] = useState<number[]>(initial?.enabled ?? viewable);
+  const { close } = useT().common;
+  const [enabled, setEnabled] = useState<number[]>(
+    () => initial?.enabled ?? frames.flatMap((f) => viewableIndices(view, f)),
+  );
   const [selected, setSelected] = useState<number | null>(initial?.selected ?? null);
-  // 再取得で区間の並びが変わったら、添字ではなく区間の ID で描く区間と時刻を動かす区間を引き継ぐ
-  const [seenPhases, setSeenPhases] = useState(view.phases);
-  if (seenPhases !== view.phases) {
-    const next = reconcilePhases(seenPhases, view.phases, enabled, selected, viewable);
-    setSeenPhases(view.phases);
-    setEnabled(next.enabled);
-    setSelected(next.selected);
-  }
+  // 描く区間の並びは、時刻が進んでも同じ配列のまま渡す（図の線を作り直さないように）
+  const { frame, drawn, current } = useMemo(
+    () => shownPhase(view, frames, enabled, selected),
+    [view, frames, enabled, selected],
+  );
   const [picked, setPicked] = useState<FrameChoice | null>(null);
   const [pickedDim, setPickedDim] = useState<PlaneDim | null>(initial?.dim ?? null);
   const [fit, setFit] = useState<Fit>(initial?.fit ?? "current");
   const [shown, setShown] = useState({ ...SHOWN, ...initial?.shown });
   const [time, setTime] = useState(initial?.time ?? 0);
-  const choices = useMemo(() => frameChoices(view, frame, radius), [view, frame, radius]);
+  const radius = frame ? centralRadius(view, frame) : null;
+  const choices = useMemo(
+    () => (frame ? frameChoices(view, frame, radius) : []),
+    [view, frame, radius],
+  );
   const same = (c: FrameChoice) =>
     picked?.kind === c.kind &&
     (c.kind !== "rotating" || (picked.kind === "rotating" && picked.index === c.index));
   const choice = choices.find(same) ?? initialChoice(choices, initial) ?? choices[0];
   // 初めは、慣性系は 3D、ほか（回転座標系と日心）は平面。選んだあとは、座標系を替えても選んだほうのまま
   const dim = pickedDim ?? (choice?.kind === "space" ? "3d" : "plane");
-  const helio = isHeliocentric(frame);
+  const helio = frame !== undefined && isHeliocentric(frame);
   const track = choice?.kind === "ground_track";
   const rotatingFrame =
     choice?.kind === "rotating" ? view.rotating_frames[choice.index] : undefined;
 
-  // フレームが複数あるとき、ほかのフレームの区間も一覧に出す（描けないので、どのフレームの表示にあるかを添える）
-  const elsewhere = useMemo(() => otherFramePhases(frames, frame), [frames, frame]);
-  // どのフレームにも入らない区間（サンプルを取れなかったもの）も、不足入力と失敗の理由を見せるために出す
-  const listed = useMemo(
-    () =>
-      [...frame.phases, ...elsewhere.keys(), ...unframedIndices(view, frames)].sort(
-        (a, b) => a - b,
-      ),
-    [view, frame, frames, elsewhere],
-  );
-
-  const current = currentPhase(enabled, selected);
   const phase = current === null ? undefined : view.phases[current];
   const stationReadout = phase?.earth_overlay && view.stations.length > 0 ? view.stations : [];
   // 地上局と可視は、地球の表面を描く図（慣性系の 3D と地上軌跡）だけに出す
@@ -207,55 +176,128 @@ export function FrameViewer({
     revolution,
   });
   const { setPlaying, setRate } = play;
+  /** 時刻を先頭に戻して止め、速さをその区間の初めの値に戻す */
+  const restart = useCallback(() => {
+    setTime(0);
+    setPlaying(false);
+    setRate(null);
+  }, [setPlaying, setRate]);
+  // 再取得で区間の並びが変わったら、添字ではなく区間の ID で描く区間と時刻を動かす区間を引き継ぐ
+  const [seen, setSeen] = useState({ view, frames });
+  if (seen.view.phases !== view.phases) {
+    const next = carryShown(seen, { view, frames }, enabled, selected);
+    setSeen({ view, frames });
+    setEnabled(next.enabled);
+    setSelected(next.selected);
+    if (next.changed) restart();
+  }
   const readoutT = useSampled(t, READOUT_MS, play.playing);
 
-  /** 時刻を動かす区間が変わったら、時刻を先頭に戻して止め、速さをその区間の初めの値に戻す */
+  // 幅が狭いときの左の欄（幅があるときは、いつも出ている）
+  const [panelOpen, setPanelOpen] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (panelOpen) panel.current?.focus();
+  }, [panelOpen]);
+  const closePanel = () => {
+    setPanelOpen(false);
+    opener.current?.focus();
+  };
+
+  /** 描く区間と選ぶ区間を替える。時刻を動かす区間が変わったら、時刻の操作を初めに戻す */
   const changePhase = useCallback(
     (next: number[], pick: number | null, before: number | null) => {
       setEnabled(next);
       setSelected(pick);
-      if (currentPhase(next, pick) !== before) {
-        setTime(0);
-        setPlaying(false);
-        setRate(null);
-      }
+      if (shownPhase(view, frames, next, pick).current !== before) restart();
     },
-    [setPlaying, setRate],
+    [view, frames, restart],
   );
-  const toggle = (i: number) => changePhase(togglePhase(enabled, i, viewable), selected, current);
-  const pick = (i: number) =>
-    changePhase(enabled.includes(i) ? enabled : togglePhase(enabled, i, viewable), i, current);
+  const toggle = (i: number) => {
+    const next = togglePhase(enabled, i, [i]);
+    // 今のフレームを、描くフェーズをすべて外しても保つ
+    changePhase(next, selected ?? current, current);
+  };
+  const pick = (i: number) => {
+    changePhase(enabled.includes(i) ? enabled : togglePhase(enabled, i, [i]), i, current);
+    if (panelOpen) closePanel();
+  };
 
   return (
-    <div className="grid min-w-0 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <aside className="min-w-0 space-y-3 lg:overflow-y-auto">
-        {frames.length > 1 && (
-          <Segmented
-            size="sm"
-            label={m.frame}
-            value={frame.central}
-            options={frames.map((f) => ({
-              value: f.central,
-              label: localized(f.name.label, f.name.label_en),
-            }))}
-            onChange={onFrame}
-          />
+    <div className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[minmax(0,1fr)] gap-4 min-[1100px]:grid-cols-[280px_minmax(0,1fr)]">
+      <aside
+        ref={panel}
+        id={panelId}
+        aria-label={m.phases}
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (panelOpen && e.key === "Escape") closePanel();
+        }}
+        className={cn(
+          "min-h-0 min-w-0 flex-col gap-3 outline-none min-[1100px]:static min-[1100px]:flex min-[1100px]:w-auto min-[1100px]:border-0 min-[1100px]:p-0 min-[1100px]:shadow-none",
+          panelOpen
+            ? "absolute inset-y-0 left-0 z-20 flex w-[300px] max-w-full rounded-control border border-line bg-panel p-2 shadow-panel"
+            : "hidden",
         )}
-        <PhaseList
-          view={view}
-          indices={listed}
-          elsewhere={elsewhere}
-          enabled={enabled}
-          current={current}
-          design={design}
-          onToggle={toggle}
-          onPick={pick}
-          onFrame={onFrame}
-        />
-        <UndatedManeuvers view={view} />
+      >
+        {/* 開いた欄は、開いたボタンに重なる */}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={close}
+          aria-label={close}
+          onClick={closePanel}
+          className="self-end min-[1100px]:hidden"
+        >
+          <X size={14} aria-hidden />
+        </Button>
+        {/* スクロールする器は flex の中で縮むので、中身（枠）は縮めない */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+          <PhaseList
+            view={view}
+            frames={frames}
+            frame={frame}
+            enabled={enabled}
+            current={current}
+            design={design}
+            onToggle={toggle}
+            onPick={pick}
+          />
+          <UndatedManeuvers view={view} />
+        </div>
+        <section
+          aria-label={m.readout.now}
+          className="max-h-[50%] shrink-0 overflow-y-auto rounded-control border border-line px-3 py-2"
+        >
+          {phase && current !== null ? (
+            <ViewerReadout
+              title={phaseTitle(phase, m.phases)}
+              phase={phase}
+              stations={stationReadout}
+              t={readoutT}
+              eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
+            />
+          ) : (
+            <p className="text-ink-3 text-xs">{m.time.none}</p>
+          )}
+        </section>
       </aside>
-      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto">
         <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <Button
+            ref={opener}
+            variant="outline"
+            size="sm"
+            aria-expanded={panelOpen}
+            aria-controls={panelId}
+            onClick={() => setPanelOpen((open) => !open)}
+            className="min-[1100px]:hidden"
+          >
+            <ListTree size={13} aria-hidden />
+            {m.phases}
+          </Button>
           <FrameChoices
             view={view}
             choices={choices}
@@ -268,22 +310,24 @@ export function FrameViewer({
             <ShownMenu items={items} />
           </div>
         </div>
-        {/* 図は残りの高さをすべて使う（幅が狭くてページをスクロールさせるときは、窓の高さの割合） */}
-        <div className="relative flex h-[60vh] min-h-[160px] flex-col lg:h-auto lg:flex-1">
-          <Drawing
-            view={view}
-            frame={frame}
-            choice={choice}
-            dim={dim}
-            enabled={enabled}
-            current={current}
-            t={t}
-            radius={radius}
-            fit={fit}
-            shown={shown}
-            tools={!track && enabled.length > 1 && <FitChoice value={fit} onChange={setFit} />}
-          />
-          {shown.legend && enabled.length > 0 && (
+        {/* 図は残りの高さをすべて使う */}
+        <div className="relative flex min-h-[160px] flex-1 flex-col">
+          {frame && (
+            <Drawing
+              view={view}
+              frame={frame}
+              choice={choice}
+              dim={dim}
+              enabled={drawn}
+              current={current}
+              t={t}
+              radius={radius}
+              fit={fit}
+              shown={shown}
+              tools={!track && drawn.length > 1 && <FitChoice value={fit} onChange={setFit} />}
+            />
+          )}
+          {shown.legend && drawn.length > 0 && (
             <div
               className={cn(
                 "pointer-events-none absolute max-w-[60%] rounded-control bg-panel/80 px-2 py-1",
@@ -311,23 +355,9 @@ export function FrameViewer({
           rate={play.rate}
           onRate={play.setRate}
         />
-        {/* 再生中に行の数が変わっても図の大きさが変わらないよう、高さを決めてこの中だけをスクロールする */}
-        <div className="shrink-0 space-y-2 lg:h-32 lg:overflow-y-auto">
-          {phase && current !== null ? (
-            <>
-              <ViewerReadout
-                title={phaseTitle(phase, m.phases)}
-                phase={phase}
-                stations={stationReadout}
-                t={readoutT}
-                eclipse={helio ? undefined : eclipseAt(view.eclipses, current, readoutT)}
-              />
-              {phase.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
-            </>
-          ) : (
-            <p className="text-ink-3 text-xs">{m.time.none}</p>
-          )}
-          {enabled.map((i) => {
+        <div className="max-h-16 shrink-0 space-y-1 overflow-y-auto">
+          {phase?.path?.repeats && <p className="text-ink-3 text-xs">{m.repeats}</p>}
+          {drawn.map((i) => {
             const p = view.phases[i];
             return p?.path?.coarse_turn ? (
               <p key={i} className="text-ink-3 text-xs" data-testid="viewer-coarse">
@@ -338,7 +368,7 @@ export function FrameViewer({
           {rotatingFrame ? (
             <RotatingNotes
               frame={rotatingFrame}
-              enabled={enabled}
+              enabled={drawn}
               phaseName={(i) => {
                 const p = view.phases[i];
                 return p ? phaseTitle(p, m.phases) : m.phases;
@@ -346,7 +376,7 @@ export function FrameViewer({
             />
           ) : (
             <p className="text-ink-3 text-xs">
-              {caption(choice, dim, m, frame.central === "earth")}
+              {caption(choice, dim, m, frame?.central === "earth")}
             </p>
           )}
         </div>

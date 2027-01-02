@@ -1,7 +1,6 @@
-import { Fragment } from "react";
+import { Fragment, useId, useMemo } from "react";
 import { MissingList } from "@/analysis/MissingList";
 import type {
-  CentralBody,
   DesignView,
   OrbitView,
   OrbitViewFrame,
@@ -12,7 +11,7 @@ import { localized, useT } from "@/i18n";
 import { Switch } from "@/kit/selection/Switch";
 import { cn } from "@/lib/cn";
 import { toneBg } from "@/lib/tone";
-import { isViewable, phaseTitle, phaseTone, unviewableReason } from "./view-model";
+import { isViewable, phaseGroups, phaseTitle, phaseTone, unviewableReason } from "./view-model";
 
 /** 一覧の枠（フェーズと、日付の無いマヌーバで同じ見た目にする） */
 const frameClass = "min-w-0 overflow-hidden rounded-control border border-line text-xs";
@@ -50,45 +49,40 @@ function factTexts(phase: OrbitViewPhase, fact: Fact): string[] {
 }
 
 /**
- * フェーズの一覧: 1 つの枠の中に 1 フェーズ 1 行で、色・名前・描くかどうかのスイッチと、高度・周期・期間（API の整形済みの文字列）を出す。
- * 項目名は上に 1 回だけ出し、値の列を揃えて見比べられるようにする。行のどこを押しても、時刻を動かすフェーズに選ぶ。
+ * フェーズの一覧: 中心天体ごとの見出しの下に 1 フェーズ 1 行で、色・名前・描くかどうかのスイッチと、高度・周期・期間（API の整形済みの文字列）を出す。
+ * 項目名は上に 1 回だけ出し、値の列を揃えて見比べられるようにする。行のどこを押しても、時刻を動かすフェーズに選ぶ
+ * （ほかの中心天体のフェーズなら、図もその中心天体に替わる）。描くスイッチは、図の中心天体（`frame`）のフェーズだけに出す。
  * 種類は、一覧の中で 1 つだけなら見出しに、違うものがあれば行ごとに出す。
  * 描けないフェーズは理由（不足入力と直し方・サンプルの失敗）を出し、スイッチは出さない。色は区間の添字から（`phaseTone`）。
  * 描けるフェーズには、そのフェーズに属するマヌーバ（名前と ΔV。API の整形済み）を挙げる（日付の無いマヌーバは印にならないため）。
- * ほかのフレーム（中心天体）のフェーズ（`elsewhere`）は、スイッチを出さず、どの表示にあるかを添えて、押すとそのフレームに切り替える。
  */
 export function PhaseList({
   view,
-  indices,
-  elsewhere,
+  frames,
+  frame,
   enabled,
   current,
   design,
   onToggle,
   onPick,
-  onFrame,
 }: {
   view: OrbitView;
-  /** 一覧に出す区間（`OrbitView::phases` の添字） */
-  indices: readonly number[];
-  /** ほかのフレームの区間（`OrbitView::phases` の添字 → そのフレーム。`indices` のうち、今のフレームでは描かないもの） */
-  elsewhere?: ReadonlyMap<number, OrbitViewFrame>;
+  frames: readonly OrbitViewFrame[];
+  /** 図に描いているフレーム */
+  frame: OrbitViewFrame | undefined;
   enabled: readonly number[];
   /** 時刻を動かしている区間 */
   current: number | null;
   design: DesignView | undefined;
   onToggle: (index: number) => void;
   onPick: (index: number) => void;
-  onFrame?: (central: CentralBody) => void;
 }) {
   const m = useT().conditions.viewer;
-  const listed = indices.flatMap((i) => view.phases[i] ?? []);
-  const kinds = new Set(listed.map((p) => p.kind));
-  const sameKind = kinds.size === 1 ? listed[0]?.kind : undefined;
-  const drawn = indices.flatMap((i) => {
-    const phase = view.phases[i];
-    return phase && isViewable(phase) && !elsewhere?.has(i) ? [phase] : [];
-  });
+  const id = useId();
+  const groups = useMemo(() => phaseGroups(view, frames), [view, frames]);
+  const kinds = new Set(view.phases.map((p) => p.kind));
+  const sameKind = kinds.size === 1 ? view.phases[0]?.kind : undefined;
+  const drawn = view.phases.filter(isViewable);
   const columns = FACTS.filter((f) => drawn.some((p) => factTexts(p, f).length > 0));
   return (
     <div className={frameClass}>
@@ -106,78 +100,41 @@ export function PhaseList({
         )}
       </div>
       <ul aria-label={m.phases} className="divide-y divide-line">
-        {indices.map((i) => {
-          const phase = view.phases[i];
-          if (!phase) return null;
-          const kind = sameKind ? undefined : m.kind[phase.kind];
-          const other = elsewhere?.get(i);
-          if (other)
-            return (
-              <ElsewhereRow
-                key={i}
-                phase={phase}
-                index={i}
-                kind={kind}
-                frame={other}
-                onFrame={() => onFrame?.(other.central)}
-              />
-            );
+        {groups.map((g) => {
+          const key = g.frame?.central ?? "none";
           return (
-            <PhaseRow
-              key={i}
-              phase={phase}
-              index={i}
-              kind={kind}
-              columns={columns}
-              on={enabled.includes(i)}
-              picked={current === i}
-              design={design}
-              onToggle={() => onToggle(i)}
-              onPick={() => onPick(i)}
-            />
+            <li key={key} data-testid="phase-group">
+              <p id={`${id}-${key}`} className="bg-panel-2 px-3 py-1 text-ink-3">
+                {g.frame
+                  ? m.around(localized(g.frame.name.label, g.frame.name.label_en))
+                  : m.undrawable}
+              </p>
+              <ul aria-labelledby={`${id}-${key}`} className="divide-y divide-line">
+                {g.indices.map((i) => {
+                  const phase = view.phases[i];
+                  if (!phase) return null;
+                  return (
+                    <PhaseRow
+                      key={i}
+                      phase={phase}
+                      index={i}
+                      kind={sameKind ? undefined : m.kind[phase.kind]}
+                      columns={columns}
+                      on={enabled.includes(i)}
+                      here={g.frame !== null && g.frame.central === frame?.central}
+                      picked={current === i}
+                      design={design}
+                      onToggle={() => onToggle(i)}
+                      onPick={() => onPick(i)}
+                    />
+                  );
+                })}
+              </ul>
+            </li>
           );
         })}
       </ul>
     </div>
-  );
-}
-
-/** ほかのフレームの区間: 名前・種類と、そのフレームの表示にある旨（押すと切り替える） */
-function ElsewhereRow({
-  phase,
-  index,
-  kind,
-  frame,
-  onFrame,
-}: {
-  phase: OrbitViewPhase;
-  index: number;
-  kind: string | undefined;
-  frame: OrbitViewFrame;
-  onFrame: () => void;
-}) {
-  const m = useT().conditions.viewer;
-  const title = phaseTitle(phase, m.phases);
-  const frameName = localized(frame.name.label, frame.name.label_en);
-  return (
-    <li data-testid="phase-elsewhere" className="min-w-0 px-3 py-2">
-      <div className="flex items-center gap-2">
-        <span
-          aria-hidden
-          className={cn("size-3 shrink-0 rounded-full opacity-40", toneBg[phaseTone(index)])}
-        />
-        <span className="min-w-0 flex-1 break-words font-medium text-ink-2">{title}</span>
-      </div>
-      {kind && <p className="mt-1 text-ink-3">{kind}</p>}
-      <button
-        type="button"
-        aria-label={m.helio.showFrame(frameName)}
-        onClick={onFrame}
-        className="mt-0.5 rounded-control text-left text-accent underline outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-      >
-        {m.helio.otherFrame(frameName)}
-      </button>
-    </li>
   );
 }
 
@@ -187,6 +144,7 @@ function PhaseRow({
   kind,
   columns,
   on,
+  here,
   picked,
   design,
   onToggle,
@@ -197,6 +155,8 @@ function PhaseRow({
   kind: string | undefined;
   columns: readonly Fact[];
   on: boolean;
+  /** 図に描いている中心天体のフェーズか */
+  here: boolean;
   picked: boolean;
   design: DesignView | undefined;
   onToggle: () => void;
@@ -218,7 +178,7 @@ function PhaseRow({
           className={cn(
             "size-3 shrink-0 rounded-full",
             toneBg[phaseTone(index)],
-            !(viewable && on) && "opacity-40",
+            !(viewable && on && here) && "opacity-40",
           )}
         />
         {viewable ? (
@@ -235,7 +195,7 @@ function PhaseRow({
         ) : (
           <span className="min-w-0 flex-1 break-words font-medium text-ink-2">{title}</span>
         )}
-        {viewable && (
+        {viewable && here && (
           <Switch value={on} onChange={onToggle} aria-label={m.phaseShow(title)} className="z-10" />
         )}
       </div>

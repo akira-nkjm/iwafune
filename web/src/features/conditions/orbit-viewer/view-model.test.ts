@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  earthFrame,
   earthPhase,
   heliocentricFixture,
   helioMissionFixture,
@@ -8,14 +9,17 @@ import {
 import { toPlane } from "./rotating-model";
 import {
   bracket,
+  carryShown,
   currentPhase,
   eclipseAt,
   eclipseLines3d,
   eclipseLinesTrack,
+  frameOfPhase,
   isHeliocentric,
   isViewable,
   missionTime,
   orbitLayers,
+  phaseGroups,
   phaseTone,
   reconcilePhases,
   scale3,
@@ -24,7 +28,6 @@ import {
   subSatellitePoint,
   sunDirection,
   togglePhase,
-  unframedIndices,
   unit,
   unviewableReason,
   vecAt,
@@ -282,14 +285,88 @@ describe("再取得での描く区間の照らし合わせ", () => {
   });
 });
 
-describe("フレームに所属しない区間", () => {
-  it("どのフレームにも入らない区間（失敗したもの）の添字を返す", () => {
-    const frames = [{ ...view.frames[0]!, phases: [0] }];
-    const v = {
-      ...view,
-      phases: [view.phases[0]!, { ...earthPhase, id: "X", path: null }],
-      frames,
-    };
-    expect(unframedIndices(v, frames)).toEqual([1]);
+describe("中心天体ごとの一覧と、見るフレーム", () => {
+  const first = view.phases[0] ?? earthPhase;
+  const earth = { ...earthFrame, phases: [0] };
+  const sun = { ...earthFrame, central: "sun" as const, phases: [3] };
+  const v = {
+    ...view,
+    phases: [
+      first,
+      // 失敗した区間はどのフレームの `phases` にも入らない
+      { ...earthPhase, id: "X", path: null },
+      { ...earthPhase, id: "Y", path: null, central: "mars" as const },
+      { ...first, id: "Z", central: "sun" as const },
+    ],
+    frames: [earth, sun],
+  };
+
+  it("失敗した区間も中心天体が同じまとまりに入れ、合うフレームが無いものは最後にまとめる", () => {
+    expect(phaseGroups(v, v.frames)).toEqual([
+      { frame: earth, indices: [0, 1] },
+      { frame: sun, indices: [3] },
+      { frame: null, indices: [2] },
+    ]);
+    expect(phaseGroups(v, [])).toEqual([{ frame: null, indices: [0, 1, 2, 3] }]);
+  });
+
+  it("選んだ区間のフレームを見る。選んでいなければ、描ける区間のある最初のフレーム", () => {
+    expect(frameOfPhase(v, v.frames, 3)).toBe(sun);
+    expect(frameOfPhase(v, v.frames, null)).toBe(earth);
+    expect(frameOfPhase(v, [{ ...earth, phases: [] }, sun], null)).toBe(sun);
+  });
+});
+
+describe("再取得での見方の引き継ぎ", () => {
+  const first = view.phases[0] ?? earthPhase;
+  /** 地球の区間（`E…`）と太陽の区間（`S…`）を ID の並びの順に持つ取得結果 */
+  const fetched = (...ids: string[]) => {
+    const central = (id: string) => (id.startsWith("S") ? ("sun" as const) : ("earth" as const));
+    const frames = (["earth", "sun"] as const).flatMap((c) => {
+      const phases = ids.flatMap((id, i) => (central(id) === c ? [i] : []));
+      return phases.length > 0 ? [{ ...earthFrame, central: c, phases }] : [];
+    });
+    const phases = ids.map((id) => ({ ...first, id, central: central(id) }));
+    return { view: { ...view, phases, frames }, frames };
+  };
+
+  it("見ている中心天体の区間をすべて外していても、選んだ区間とその中心天体を保つ", () => {
+    // 太陽の区間を選んだまま外し、地球の区間だけが描く側にある
+    expect(carryShown(fetched("E1", "S1"), fetched("E0", "E1", "S1"), [0], 1)).toEqual({
+      enabled: [0, 1],
+      selected: 2,
+      changed: false,
+    });
+  });
+
+  it("選んだ区間がなくなっても、同じ中心天体の区間があれば中心天体を保ち、時刻は初めに戻す", () => {
+    const prev = fetched("E1", "S1", "S2");
+    // 描いている区間を先に選ぶ。無ければ、描いていない区間でも選ぶ
+    expect(carryShown(prev, fetched("E1", "S2"), [0, 1, 2], 1)).toEqual({
+      enabled: [0, 1],
+      selected: 1,
+      changed: true,
+    });
+    expect(carryShown(prev, fetched("E1", "S2"), [0], 1)).toEqual({
+      enabled: [0],
+      selected: 1,
+      changed: false,
+    });
+  });
+
+  it("見ている中心天体の区間がすべてなくなったら、別の中心天体に替わり、時刻は初めに戻す", () => {
+    expect(carryShown(fetched("E1", "S1"), fetched("S1"), [0, 1], 0)).toEqual({
+      enabled: [0],
+      selected: null,
+      changed: true,
+    });
+  });
+
+  it("時刻を動かす区間が同じなら、並びが変わっても時刻はそのまま", () => {
+    expect(carryShown(fetched("E1", "E2"), fetched("E2", "E1"), [0, 1], null)).toEqual({
+      enabled: [0, 1],
+      selected: 1,
+      changed: false,
+    });
   });
 });

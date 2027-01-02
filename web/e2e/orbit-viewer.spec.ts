@@ -35,8 +35,9 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   );
 
   // 行は名前のほか、値の所を押しても時刻を動かすフェーズに選べる。描くスイッチは、押しても選ぶフェーズを変えない。
-  const row = phases.getByRole("listitem").nth(1);
-  const pickRow = row.getByRole("button", { name: /^Move the time of / });
+  const pickRow = phases.getByRole("button", { name: /^Move the time of / }).nth(1);
+  // 行はボタンを直に含む項目（中心天体のまとまりの項目も、中のボタンを含む）
+  const row = phases.getByRole("list").getByRole("listitem").nth(1);
   await expect(pickRow).toHaveAttribute("aria-pressed", "false");
   await row.getByRole("switch").click();
   await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
@@ -174,7 +175,7 @@ test("a phase drawn with missing inputs is chosen from the text of the missing-i
   await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
   const phases = gui.main.getByRole("list", { name: "Phases" });
   await expect(phases).toBeVisible(loaded);
-  const row = phases.locator(":scope > li").nth(1);
+  const row = phases.getByRole("list").getByRole("listitem").nth(1);
   const pick = row.getByRole("button", { name: /^Move the time of / });
 
   // 直し方のボタンは押せて、フェーズは選ばれない。
@@ -303,9 +304,12 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
   await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
   await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
 
-  // 地球のフレームでは、遷移のフェーズは「太陽の表示にある」と挙げるだけ（描くスイッチは無い）。
-  await expect(gui.main.getByTestId("phase-elsewhere")).toHaveCount(1);
-  await gui.main.getByRole("radio", { name: "Sun", exact: true }).click();
+  // 一覧は中心天体ごとに分かれる。地球を描いている間、遷移のフェーズに描くスイッチは無く、選ぶと太陽中心の図になる。
+  await expect(gui.main.getByTestId("phase-group")).toHaveCount(2);
+  const cruise = gui.main.getByRole("list", { name: "Central body: Sun" });
+  await expect(cruise.getByRole("switch")).toHaveCount(0);
+  await cruise.getByRole("button", { name: /^Move the time of / }).click();
+  await expect(cruise.getByRole("switch")).toHaveCount(1);
 
   // 黄道面: 太陽・惑星の名前と輪・遷移の軌跡・出発と到着の印・宇宙機。
   const plane = gui.main.getByTestId("helio-plane");
@@ -322,8 +326,10 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
   // 地球への見通しの線と、その読み出し。
   await expect(plane.getByTestId("sight-line")).toHaveAttribute("data-blocked", "false");
   await expect(gui.main.getByTestId("viewer-earth-sight")).toHaveText("Clear");
-  // 地球まわりのフェーズは地球の表示にある旨。遷移のフェーズにはマヌーバの一覧。
-  await expect(gui.main.getByTestId("phase-elsewhere").first()).toContainText("Earth");
+  // 長い項目名があっても、読み出しの値の列は潰れない。
+  const value = await gui.main.getByTestId("viewer-readout").locator("dd").first().boundingBox();
+  expect(value?.width).toBeGreaterThan(100);
+  // 遷移のフェーズにはマヌーバの一覧。
   await expect(gui.main.getByTestId("phase-maneuvers")).toContainText("MV_MARS");
 
   // 時刻を動かすと宇宙機が動く。
@@ -344,8 +350,12 @@ test("the orbit viewer draws a dated interplanetary transfer in the heliocentric
     ).toHaveCount(1);
   }
 
-  // 地球のフレームに戻せる。
-  await gui.main.getByRole("radio", { name: "Earth", exact: true }).click();
+  // 地球まわりのフェーズを選ぶと、地球中心の図に戻る。
+  await gui.main
+    .getByRole("list", { name: "Central body: Earth" })
+    .getByRole("button", { name: /^Move the time of / })
+    .first()
+    .click();
   await expect(gui.main.getByRole("radio", { name: "Ground track" })).toBeVisible();
 });
 
@@ -355,7 +365,6 @@ for (const width of [1400, 900]) {
     await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
     await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
-    await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
     await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
     await page.evaluate(() => document.fonts.ready);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
@@ -379,7 +388,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
     await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
-    await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
+    await expect(gui.main.getByTestId("orbit-3d")).toBeVisible(loaded);
     for (const [view, drawing] of [
       ["Inertial", "orbit-3d"],
       ["Ground track", "ground-track-map"],
@@ -395,3 +404,39 @@ for (const [width, height] of [
     }
   });
 }
+
+test("in a narrow window the phase list opens over the drawing", async ({ page, gui }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await gui.open(gui.sidebar.locator('a[href="/conditions/orbit"]'));
+  await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
+  await expect(gui.main.getByTestId("orbit-3d")).toBeVisible(loaded);
+  const phases = gui.main.getByRole("list", { name: "Phases" });
+  const opener = gui.main.getByRole("button", { name: "Phases", exact: true });
+  await expect(phases).toBeHidden();
+
+  // キーボードで開き、Escape で閉じると、開いたボタンに戻る。
+  await opener.press("Enter");
+  await expect(phases).toBeVisible();
+  await expect(gui.main.getByTestId("viewer-readout")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(phases).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  // 閉じるボタンでも閉じられる。
+  await opener.click();
+  await gui.main
+    .getByRole("complementary", { name: "Phases" })
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(phases).toBeHidden();
+
+  // フェーズを選ぶと閉じて、図が見える。
+  await opener.click();
+  await phases
+    .getByRole("button", { name: /^Move the time of / })
+    .last()
+    .click();
+  await expect(phases).toBeHidden();
+  await opener.click();
+  await expect(phases.getByRole("button", { pressed: true })).toHaveCount(1);
+});

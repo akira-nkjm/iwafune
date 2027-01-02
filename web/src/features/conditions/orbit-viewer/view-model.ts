@@ -85,16 +85,48 @@ export function viewableIndices(view: OrbitView, frame: OrbitViewFrame): number[
   });
 }
 
-/** どのフレームの `phases` にも入らない区間（サンプルを取れなかった区間）の添字。不足入力と失敗の理由を見せるために一覧へ出す */
-export function unframedIndices(view: OrbitView, frames: readonly OrbitViewFrame[]): number[] {
-  const framed = new Set(frames.flatMap((f) => f.phases));
-  return view.phases.map((_, i) => i).filter((i) => !framed.has(i));
+/** フェーズの一覧の 1 まとまり: 中心天体が同じ区間。`frame` が無ければ、見られるフレームの無い区間（描けないもの） */
+export interface PhaseGroup {
+  frame: OrbitViewFrame | null;
+  indices: number[];
+}
+
+/**
+ * 一覧を中心天体ごとに分ける（フレームの並びの順）。サンプルを取れずどのフレームの `phases` にも入らない区間も、中心天体が同じ
+ * フレームに入れる（不足入力と失敗の理由を見せるため）。合うフレームが無い区間は最後にまとめる。空のまとまりは出さない。
+ */
+export function phaseGroups(view: OrbitView, frames: readonly OrbitViewFrame[]): PhaseGroup[] {
+  const frameOf = view.phases.map(
+    (p, i) =>
+      frames.find((f) => f.phases.includes(i)) ??
+      frames.find((f) => f.central === p.central) ??
+      null,
+  );
+  return [...frames, null]
+    .map((frame) => ({
+      frame,
+      indices: frameOf.flatMap((f, i) => (f === frame ? [i] : [])),
+    }))
+    .filter((g) => g.indices.length > 0);
+}
+
+/** 見るフレーム: 選んだ区間のフレーム。選んでいなければ、描ける区間のある最初のフレーム */
+export function frameOfPhase(
+  view: OrbitView,
+  frames: readonly OrbitViewFrame[],
+  selected: number | null,
+): OrbitViewFrame | undefined {
+  return (
+    (selected === null ? undefined : frames.find((f) => f.phases.includes(selected))) ??
+    frames.find((f) => viewableIndices(view, f).length > 0) ??
+    frames[0]
+  );
 }
 
 /**
  * 再取得で区間の並びが変わったときの、描く区間（`enabled`）と時刻を動かす区間（`selected`）の引き継ぎ。
  * 区間の ID で新しい添字に対応づけ、なくなった・描けなくなった区間は外し、新しく描ける区間は描く側に加える。
- * `viewable` は新しい並びで今のフレームの描ける区間。
+ * `viewable` は新しい並びで描ける区間。
  */
 export function reconcilePhases(
   prev: readonly OrbitViewPhase[],
@@ -120,6 +152,63 @@ export function reconcilePhases(
   if (pick === undefined || !out.includes(pick)) return { enabled: out, selected: null };
   // 明示の選択がなく、新しい並びでも先頭ならそのまま（先頭に従う）
   return { enabled: out, selected: selected === null && pick === out[0] ? null : pick };
+}
+
+/** 選んだ区間から決まる、描くフレーム・そのフレームの描く区間・時刻を動かす区間 */
+export function shownPhase(
+  view: OrbitView,
+  frames: readonly OrbitViewFrame[],
+  enabled: readonly number[],
+  selected: number | null,
+) {
+  const frame = frameOfPhase(view, frames, selected);
+  const drawn = enabled.filter((i) => frame?.phases.includes(i));
+  return { frame, drawn, current: currentPhase(drawn, selected) };
+}
+
+interface Fetched {
+  view: OrbitView;
+  frames: readonly OrbitViewFrame[];
+}
+
+/**
+ * 再取得の前（`prev`）の見方を、後（`next`）の並びに引き継ぐ。時刻を動かしていた区間を追い、それが無いとき（フレームの区間を
+ * すべて外しているか、区間がなくなったとき）は、描いていなくても選んだ区間、次に同じ中心天体の区間を選んで、見ている中心天体を保つ。
+ * `changed` は、時刻を動かす区間か中心天体が替わったか（時刻の操作を初めに戻す）。
+ */
+export function carryShown(
+  prev: Fetched,
+  next: Fetched,
+  enabled: readonly number[],
+  selected: number | null,
+): { enabled: number[]; selected: number | null; changed: boolean } {
+  const before = shownPhase(prev.view, prev.frames, enabled, selected);
+  const viewable = next.frames.flatMap((f) => viewableIndices(next.view, f));
+  const kept = reconcilePhases(
+    prev.view.phases,
+    next.view.phases,
+    enabled,
+    before.current,
+    viewable,
+  );
+  const chosen = selected === null ? undefined : prev.view.phases[selected]?.id;
+  const same = next.frames.find((f) => f.central === before.frame?.central);
+  const inFrame = viewable.filter((i) => same?.phases.includes(i));
+  const pick =
+    (before.current === null ? null : kept.selected) ??
+    viewable.find((i) => next.view.phases[i]?.id === chosen) ??
+    inFrame.find((i) => kept.enabled.includes(i)) ??
+    inFrame[0] ??
+    null;
+  const after = shownPhase(next.view, next.frames, kept.enabled, pick);
+  const idOf = (view: OrbitView, i: number | null) => (i === null ? null : view.phases[i]?.id);
+  return {
+    enabled: kept.enabled,
+    selected: pick,
+    changed:
+      idOf(prev.view, before.current) !== idOf(next.view, after.current) ||
+      before.frame?.central !== after.frame?.central,
+  };
 }
 
 /** 区間の切り替え。`enabled` に入れる・外す（描けない区間は入れない） */

@@ -152,7 +152,8 @@ export const conditionsEn: typeof conditionsJa = {
       undated: "Maneuvers without a date (not in the drawing)",
       noOrbit: "Cannot be drawn: the orbit cannot be built",
       noSamples: "Cannot be drawn: no samples could be taken",
-      frame: "Central body",
+      around: (body: string) => `Central body: ${body}`,
+      undrawable: "Phases that cannot be drawn",
       views: "Frame",
       dims: "Drawing",
       dimPlane: "Plane",
@@ -174,6 +175,7 @@ export const conditionsEn: typeof conditionsJa = {
         none: "Choose a phase to draw to move the time.",
       },
       readout: {
+        now: "Values at this time",
         phase: "Phase",
         elapsed: "Elapsed",
         start: "Phase start",
@@ -250,8 +252,6 @@ export const conditionsEn: typeof conditionsJa = {
         },
         caption:
           "Heliocentric view: the Sun is at the origin and the axes are the J2000 mean ecliptic frame. Both axes have the same scale. Each dashed ring is a planet's orbit, and the planet is drawn where it is at the slider time. The Sun and the planets are not drawn to scale.",
-        otherFrame: (frame: string) => `Shown in the ${frame} view`,
-        showFrame: (frame: string) => `Show the ${frame} view`,
       },
       empty: "No phase has an orbit that could be built. These inputs are missing.",
       nothingShown: "Choose a phase to draw.",
