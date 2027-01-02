@@ -154,6 +154,63 @@ export function reconcilePhases(
   return { enabled: out, selected: selected === null && pick === out[0] ? null : pick };
 }
 
+/** 選んだ区間から決まる、描くフレーム・そのフレームの描く区間・時刻を動かす区間 */
+export function shownPhase(
+  view: OrbitView,
+  frames: readonly OrbitViewFrame[],
+  enabled: readonly number[],
+  selected: number | null,
+) {
+  const frame = frameOfPhase(view, frames, selected);
+  const drawn = enabled.filter((i) => frame?.phases.includes(i));
+  return { frame, drawn, current: currentPhase(drawn, selected) };
+}
+
+interface Fetched {
+  view: OrbitView;
+  frames: readonly OrbitViewFrame[];
+}
+
+/**
+ * 再取得の前（`prev`）の見方を、後（`next`）の並びに引き継ぐ。時刻を動かしていた区間を追い、それが無いとき（フレームの区間を
+ * すべて外しているか、区間がなくなったとき）は、描いていなくても選んだ区間、次に同じ中心天体の区間を選んで、見ている中心天体を保つ。
+ * `changed` は、時刻を動かす区間か中心天体が替わったか（時刻の操作を初めに戻す）。
+ */
+export function carryShown(
+  prev: Fetched,
+  next: Fetched,
+  enabled: readonly number[],
+  selected: number | null,
+): { enabled: number[]; selected: number | null; changed: boolean } {
+  const before = shownPhase(prev.view, prev.frames, enabled, selected);
+  const viewable = next.frames.flatMap((f) => viewableIndices(next.view, f));
+  const kept = reconcilePhases(
+    prev.view.phases,
+    next.view.phases,
+    enabled,
+    before.current,
+    viewable,
+  );
+  const chosen = selected === null ? undefined : prev.view.phases[selected]?.id;
+  const same = next.frames.find((f) => f.central === before.frame?.central);
+  const inFrame = viewable.filter((i) => same?.phases.includes(i));
+  const pick =
+    (before.current === null ? null : kept.selected) ??
+    viewable.find((i) => next.view.phases[i]?.id === chosen) ??
+    inFrame.find((i) => kept.enabled.includes(i)) ??
+    inFrame[0] ??
+    null;
+  const after = shownPhase(next.view, next.frames, kept.enabled, pick);
+  const idOf = (view: OrbitView, i: number | null) => (i === null ? null : view.phases[i]?.id);
+  return {
+    enabled: kept.enabled,
+    selected: pick,
+    changed:
+      idOf(prev.view, before.current) !== idOf(next.view, after.current) ||
+      before.frame?.central !== after.frame?.central,
+  };
+}
+
 /** 区間の切り替え。`enabled` に入れる・外す（描けない区間は入れない） */
 export function togglePhase(
   enabled: readonly number[],
