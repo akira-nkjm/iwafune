@@ -5,7 +5,7 @@ import type { Vector3 } from "./Vector3";
 
 /**
  * 関節の則の上書き（形態とモードの `[joint.<部品>]`）。部品の `[joint]` の `law`・`track`・`angle` をまとめて置き換える
- * （キーごとの合成はしない）。回転軸と動ける範囲は機構の性質なので、部品のものを使う。
+ * （キーごとの合成はしない）。回転軸と動ける範囲と角速度の上限は機構の性質なので、部品のものを使う。
  */
 export type JointOverride = { law: JointLaw, 
 /**

@@ -20,7 +20,7 @@ import {
 /**
  * 関節の追加・編集（`fune part joint`。SetJoint）。`joint` があれば今の値を入れて開き、何も直さないうちは確定できない。
  * 打った文字列はそのまま `POST /ops/from_command` の `part_joint` に送り、読むのも検査も service（欄ごとの単位は持たない）。
- * 則（選択肢は API の語彙）で使う欄が変わる: 追尾なら向ける方向、固定なら角度。軸と範囲はどちらでも使う。
+ * 則（選択肢は API の語彙）で使う欄が変わる: 追尾なら向ける方向、固定なら角度。軸・範囲・角速度の上限はどちらでも使う。
  */
 export function JointDialog({
   part,
@@ -104,6 +104,15 @@ export function JointDialog({
           value={form.range}
           placeholder="-180 .. 180 deg"
           onChange={(e) => set({ range: e.target.value })}
+        />
+      </Field>
+      <Field label={t.maxRate} htmlFor="joint-max-rate" hint={t.maxRateHint}>
+        <TextInput
+          id="joint-max-rate"
+          mono
+          value={form.maxRate}
+          placeholder="1 deg/s"
+          onChange={(e) => set({ maxRate: e.target.value })}
         />
       </Field>
       {/* 読み方の誤り（service が返す）の席。出ても出なくても高さは同じ */}
