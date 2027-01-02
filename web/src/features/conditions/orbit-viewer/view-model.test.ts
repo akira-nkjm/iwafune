@@ -9,6 +9,7 @@ import {
 import { toPlane } from "./rotating-model";
 import {
   bracket,
+  carryShown,
   currentPhase,
   eclipseAt,
   eclipseLines3d,
@@ -313,5 +314,59 @@ describe("中心天体ごとの一覧と、見るフレーム", () => {
     expect(frameOfPhase(v, v.frames, 3)).toBe(sun);
     expect(frameOfPhase(v, v.frames, null)).toBe(earth);
     expect(frameOfPhase(v, [{ ...earth, phases: [] }, sun], null)).toBe(sun);
+  });
+});
+
+describe("再取得での見方の引き継ぎ", () => {
+  const first = view.phases[0] ?? earthPhase;
+  /** 地球の区間（`E…`）と太陽の区間（`S…`）を ID の並びの順に持つ取得結果 */
+  const fetched = (...ids: string[]) => {
+    const central = (id: string) => (id.startsWith("S") ? ("sun" as const) : ("earth" as const));
+    const frames = (["earth", "sun"] as const).flatMap((c) => {
+      const phases = ids.flatMap((id, i) => (central(id) === c ? [i] : []));
+      return phases.length > 0 ? [{ ...earthFrame, central: c, phases }] : [];
+    });
+    const phases = ids.map((id) => ({ ...first, id, central: central(id) }));
+    return { view: { ...view, phases, frames }, frames };
+  };
+
+  it("見ている中心天体の区間をすべて外していても、選んだ区間とその中心天体を保つ", () => {
+    // 太陽の区間を選んだまま外し、地球の区間だけが描く側にある
+    expect(carryShown(fetched("E1", "S1"), fetched("E0", "E1", "S1"), [0], 1)).toEqual({
+      enabled: [0, 1],
+      selected: 2,
+      changed: false,
+    });
+  });
+
+  it("選んだ区間がなくなっても、同じ中心天体の区間があれば中心天体を保ち、時刻は初めに戻す", () => {
+    const prev = fetched("E1", "S1", "S2");
+    // 描いている区間を先に選ぶ。無ければ、描いていない区間でも選ぶ
+    expect(carryShown(prev, fetched("E1", "S2"), [0, 1, 2], 1)).toEqual({
+      enabled: [0, 1],
+      selected: 1,
+      changed: true,
+    });
+    expect(carryShown(prev, fetched("E1", "S2"), [0], 1)).toEqual({
+      enabled: [0],
+      selected: 1,
+      changed: false,
+    });
+  });
+
+  it("見ている中心天体の区間がすべてなくなったら、別の中心天体に替わり、時刻は初めに戻す", () => {
+    expect(carryShown(fetched("E1", "S1"), fetched("S1"), [0, 1], 0)).toEqual({
+      enabled: [0],
+      selected: null,
+      changed: true,
+    });
+  });
+
+  it("時刻を動かす区間が同じなら、並びが変わっても時刻はそのまま", () => {
+    expect(carryShown(fetched("E1", "E2"), fetched("E2", "E1"), [0, 1], null)).toEqual({
+      enabled: [0, 1],
+      selected: 1,
+      changed: false,
+    });
   });
 });
