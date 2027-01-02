@@ -12,6 +12,10 @@ export type ThermalJoint = { id: string,
  */
 parent?: string | null, pivot: Vec3, axis: Vec3, law: SolarJointLaw, range?: SolarJointRange | null, 
 /**
+ * 駆動の角速度の上限。省略は制限なし（いつも追い付く）
+ */
+max_rate?: number, 
+/**
  * この関節を最も近い関節とする部品。
  */
 parts: Array<string>, };

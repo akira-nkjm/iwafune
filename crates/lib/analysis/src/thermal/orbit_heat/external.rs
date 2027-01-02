@@ -46,7 +46,7 @@ fn joint_samples<'a>(
     geo: &'a [Geometry],
 ) -> impl Iterator<Item = (&'a Geometry, Vec<JointPose>)> {
     geo.iter().scan(Vec::new(), |previous, g| {
-        *previous = net.motion.at(g.sun_dir, previous);
+        *previous = net.motion.at(g.t_s, g.sun_dir, previous);
         Some((g, previous.clone()))
     })
 }
@@ -216,6 +216,7 @@ pub(crate) fn exposure_heat(
                 .and_then(Vec3::normalized)
                 .map(|n| -n * semi_major_axis_from_altitude(*central, altitude.value()));
             let g = Geometry {
+                t_s: 0.0,
                 sun_dir: sun_dir_body
                     .and_then(Vec3::normalized)
                     .unwrap_or(Vec3::ZERO),
@@ -223,7 +224,7 @@ pub(crate) fn exposure_heat(
                 solar_flux_w_m2: flux,
                 r_m: r,
             };
-            let (q, space) = absorbed_posed(net, &env, &g, &net.motion.at(g.sun_dir, &[]));
+            let (q, space) = absorbed_posed(net, &env, &g, &net.motion.at(g.t_s, g.sun_dir, &[]));
             Ok(ExternalHeat {
                 q,
                 space,

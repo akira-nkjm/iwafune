@@ -248,6 +248,7 @@ fn place_ops() -> Vec<Op> {
                     max: 170.5,
                     unit: s("deg"),
                 }),
+                max_rate: Some(Quantity::new(0.5, "deg/s")),
                 ..Joint::new(Vector3::unitless(0.0, 1.0, 0.0), JointLaw::SunTracking)
             }),
         },

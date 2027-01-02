@@ -2,6 +2,7 @@
 import type { Check } from "./Check";
 import type { JointAngleSummary } from "./JointAngleSummary";
 import type { OrbitGenerationAlbedo } from "./OrbitGenerationAlbedo";
+import type { OrbitGenerationJointRate } from "./OrbitGenerationJointRate";
 import type { OrbitGenerationPanel } from "./OrbitGenerationPanel";
 import type { RunCondition } from "./RunCondition";
 import type { Series } from "./Series";
@@ -74,6 +75,10 @@ shadowing?: ShadowingReport | null,
  * 関節で動くパネルの、関節の角度の最小・最大（全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
  */
 joint_angles?: Array<JointAngleSummary>, 
+/**
+ * 駆動の角速度の上限（`max_rate`）のある太陽追尾の関節の、追い付けない時間の割合と発電の減少（上限が無ければ省く）
+ */
+joint_rate?: OrbitGenerationJointRate, 
 /**
  * 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。アルベドを足したとき、その値。無ければ省く）
  */

@@ -4,7 +4,9 @@
 //! 軌道平均は回り切った周回（[`crate::spec::orbit_ranges`]）のサンプルの平均（1 周未満なら全期間）。
 
 mod albedo;
+mod joint_rate;
 pub use albedo::{OrbitGenerationAlbedo, OrbitGenerationAlbedoPanel};
+pub use joint_rate::{OrbitGenerationJointLag, OrbitGenerationJointRate};
 
 use super::solar::{
     JointAngleSummary, SolarArray, SolarLife, SolarProfile, eclipses, joint_angle_channels,
@@ -16,7 +18,7 @@ use crate::spec::{
     time_fraction,
 };
 use sat_astro::orbit::Cycle;
-use sat_astro::timeline::{self, TimelineSpec, Window};
+use sat_astro::timeline::{self, TimelineSample, TimelineSpec, Window};
 use sat_units::typed::{Energy, Fraction, Power, Qty, Time};
 use serde::{Deserialize, Serialize};
 
@@ -77,6 +79,10 @@ pub struct OrbitGenerationOutput {
     /// 関節で動くパネルの、関節の角度の最小・最大（全サンプル。関節が無ければ省く）。時系列は `series` の `joint:<部品>`
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub joint_angles: Vec<JointAngleSummary>,
+    /// 駆動の角速度の上限（`max_rate`）のある太陽追尾の関節の、追い付けない時間の割合と発電の減少（上限が無ければ省く）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_rate: Option<OrbitGenerationJointRate>,
     /// 結果にかかる注意（関節があるとき、関節の影と姿勢を使う範囲。アルベドを足したとき、その値。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<crate::spec::Check>,
@@ -121,14 +127,19 @@ impl Analysis for OrbitGeneration {
         let model = input.array.albedo_model(input.timeline.orbit().central())?;
         let profile = SolarProfile::build(&input.array, &samples, model.as_ref())
             .with_shadows(timeline::caster_windows(input.timeline.orbit(), &samples));
-        Ok(summarize(input, &profile, eclipses(&samples), cycle))
+        Ok(summarize(
+            input,
+            (&samples, &profile),
+            eclipses(&samples),
+            cycle,
+        ))
     }
 }
 
 /// 発電の時系列を集計する。
 fn summarize(
     input: &OrbitGenerationInput,
-    profile: &SolarProfile,
+    (samples, profile): (&[TimelineSample], &SolarProfile),
     eclipses: Vec<Window>,
     cycle: Cycle,
 ) -> OrbitGenerationOutput {
@@ -167,6 +178,7 @@ fn summarize(
         series: generation_series(input, profile, gen_life),
         shadowing: profile.shadowing.clone(),
         joint_angles: profile.joints.iter().map(|j| j.summary(None)).collect(),
+        joint_rate: joint_rate::report(input, samples, profile, &ranges, life, orbit_average),
         checks: std::iter::once(super::RunCondition::of(&input.timeline).check())
             .chain(joint_check(&input.array))
             .chain(profile.albedo.map(|m| m.check(false)))
@@ -284,7 +296,12 @@ mod tests {
             end: Qty::from_raw(95.0),
             duration: Qty::from_raw(40.0),
         }];
-        let out = summarize(&input(1.0), &p, ecl, Cycle::Periodic { period_s: 100.0 });
+        let out = summarize(
+            &input(1.0),
+            (&[], &p),
+            ecl,
+            Cycle::Periodic { period_s: 100.0 },
+        );
         assert_eq!(out.complete_orbits, 2);
         // 1 周 10 サンプルのうち 6 サンプルが日照 → 408.3 × 0.6 = 244.98 W
         assert!((out.orbit_average.value() - 244.98).abs() < 1e-9);

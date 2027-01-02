@@ -139,6 +139,7 @@ pub(crate) fn joint_view(design: &Design, part: &Part) -> Option<crate::dto::Joi
         track: joint.track.as_ref().map(vector_to_text),
         angle: joint.angle.as_ref().map(quantity_to_text),
         range: joint.range.as_ref().map(range_to_text),
+        max_rate: joint.max_rate.as_ref().map(quantity_to_text),
         overrides: joint_overrides(design, part.id.as_str()),
     })
 }

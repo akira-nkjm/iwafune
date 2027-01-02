@@ -21,6 +21,10 @@ axis: Vec3, law: SolarJointLaw,
  */
 range?: SolarJointRange | null, 
 /**
+ * 駆動の角速度の上限。省略は制限なし（いつも追い付く）
+ */
+max_rate?: number, 
+/**
  * この関節で動くパネル（`SolarArray::panels` の ID）
  */
 panels: Array<string>, 
