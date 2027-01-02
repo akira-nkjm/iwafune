@@ -38,4 +38,12 @@ describe("図の縮尺を合わせる相手", () => {
     expect(fitKey("current", 0, [0], phases.slice(1))).not.toBe(before);
     expect(fitKey("current", 1, [1], [phases[2], phases[0]] as typeof phases)).toBe(before);
   });
+
+  it("ID の無いフェーズどうしも、選び替えで印が変わる", () => {
+    const unnamed = [
+      { id: null, central: "earth" },
+      { id: null, central: "earth" },
+    ];
+    expect(fitKey("current", 0, [0, 1], unnamed)).not.toBe(fitKey("current", 1, [0, 1], unnamed));
+  });
 });
