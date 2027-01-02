@@ -137,7 +137,7 @@ pub struct ThermalTransientNodeResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ThermalTransientOutput {
-    /// 節点ごとの温度（key は節点 ID、K）と全外部入熱（key `absorbed`、W）
+    /// 節点ごとの温度（key は節点 ID、K）と全外部入熱（key `absorbed`、W）、関節の角度（key `joint:<部品>`、rad。関節があるとき）
     pub series: Series,
     /// 使った熱環境（入力に無い値は既定値）
     pub environment: ThermalEnvironmentUsed,
@@ -246,6 +246,10 @@ impl Analysis for ThermalTransient {
                 Channel::of::<Power>(format!("heater:{}", r.id), ChannelKind::HeaterPower, p)
                     .about(&r.id)
             }));
+        output
+            .series
+            .channels
+            .extend(net.motion.angle_channels(&run.poses));
         output.heaters = runs;
         output.checks.extend(phases.checks);
         output.checks.extend(plate_step_checks(

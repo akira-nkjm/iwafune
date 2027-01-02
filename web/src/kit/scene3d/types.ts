@@ -7,3 +7,6 @@ export interface FocusRequest {
   id: string;
   n: number;
 }
+
+/** 関節を持つ部品の ID → 見せる角度 [rad]（書かれた姿勢が 0。無い関節は 0） */
+export type JointAngles = ReadonlyMap<string, number>;

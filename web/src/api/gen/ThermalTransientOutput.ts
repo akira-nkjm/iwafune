@@ -15,7 +15,7 @@ import type { ThermalTransientNodeResult } from "./ThermalTransientNodeResult";
  */
 export type ThermalTransientOutput = { 
 /**
- * 節点ごとの温度（key は節点 ID、K）と全外部入熱（key `absorbed`、W）
+ * 節点ごとの温度（key は節点 ID、K）と全外部入熱（key `absorbed`、W）、関節の角度（key `joint:<部品>`、rad。関節があるとき）
  */
 series: Series, 
 /**

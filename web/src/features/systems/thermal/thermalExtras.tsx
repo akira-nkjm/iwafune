@@ -40,6 +40,7 @@ export function thermalExtras(
         transient={transient}
         heat={resultOf(states, "thermal.steady")?.part_heat}
         nodeSeries={resultOf(states, "thermal.transient")?.node_series}
+        configuration={resultOf(states, "thermal.transient")?.configuration ?? null}
       />
     ),
   };

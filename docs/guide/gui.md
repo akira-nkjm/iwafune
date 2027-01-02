@@ -172,7 +172,7 @@ Use "Search parts" (ID, kind or catalog item) and the system filter to narrow th
 | State per mode | The state of the part in each mode, with a link to the mode table |
 | Harnesses | The cable segments that touch the part |
 
-Thermal external heat follows the joint. Thermal image playback displays parts in their written pose.
+Thermal external heat follows the joint. Thermal image playback turns the parts to the joint angles of each time, in the configuration that the analysis used. The other temperature sources show a `fixed` joint at its written angle and a tracking joint at the written pose.
 
 **What you can edit.** Values (click them), placement, the joint, and the parts themselves. **Add** opens the Add component dialog: choose a system or assembly, then "From catalog" (search the catalog and pick an item) or "Kind only", and give an ID. The menu of a part has "Rename", "Group…" and "Delete". "Group…" refuses an ID that is already a part (the server refuses it as well, with the same message as `fune part mv`), and refuses a new group under an assembly (an existing group under it is fine; the preview gives the reason for the latter). Rename rewrites every reference in one step.
 

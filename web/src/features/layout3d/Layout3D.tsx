@@ -12,6 +12,7 @@ import { RangeInput } from "@/kit/forms/RangeInput";
 import { Panel } from "@/kit/panel/Panel";
 import { PanelHeader } from "@/kit/panel/PanelHeader";
 import { useViewRequests } from "@/kit/scene3d/SceneShell";
+import type { JointAngles } from "@/kit/scene3d/types";
 import { ViewControls3D } from "@/kit/scene3d/ViewControls3D";
 import { Chip } from "@/kit/selection/Chip";
 import { Segmented } from "@/kit/selection/Segmented";
@@ -21,7 +22,7 @@ import { useScheme } from "@/lib/theme";
 import { findingHex } from "@/lib/tone";
 import { HelperToggles } from "./HelperToggles";
 import { JointAngleControls, JointPoseNotice } from "./JointAngleControls";
-import { activeAngles, type JointAngles, posedBoxes } from "./joint-pose";
+import { activeAngles, posedBoxes } from "./joint-pose";
 import { LayoutBrowser } from "./LayoutBrowser";
 import { Scene3D, type SceneEdit, type TransformMode } from "./Scene3D";
 import { ShapeNotices } from "./ShapeNotices";
@@ -80,6 +81,8 @@ interface HeatProps {
   /** 3D の右上（視点を戻すボタンの下）に重ねるもの（軌道の図）。`sun` は太陽の矢印（非定常のときだけ。無ければ矢印もボタンも出さない） */
   corner?: ReactNode;
   sun?: SunArrow | null;
+  /** 部品を回して描く関節の角度（温度の出どころが使った角度）。無ければ書かれた姿勢 */
+  jointAngles?: JointAngles;
   /** 3D の右（狭い幅では下）に置くもの（節点の温度の一覧）。配置の欄の代わりに出す */
   aside?: ReactNode;
 }
@@ -170,7 +173,16 @@ function PlacementLayout3D({
 }
 
 /** 熱: 温度の色で塗った箱。3D を大きく見せるため、画面の高さに合わせ、右は節点の一覧（`aside`）だけにする */
-function HeatLayout3D({ design, colorOf, tools, overlay, corner, sun, aside }: HeatProps) {
+function HeatLayout3D({
+  design,
+  colorOf,
+  tools,
+  overlay,
+  corner,
+  sun,
+  jointAngles,
+  aside,
+}: HeatProps) {
   const t = useT().systems;
   return (
     <Layout3DFrame
@@ -181,6 +193,7 @@ function HeatLayout3D({ design, colorOf, tools, overlay, corner, sun, aside }: H
       overlay={overlay}
       corner={corner}
       sun={sun}
+      jointAngles={jointAngles}
       aside={aside}
       initialHelpers={HEAT_SCENE_HELPERS}
     />
@@ -202,6 +215,7 @@ function Layout3DFrame({
   overlay,
   corner,
   sun,
+  jointAngles,
   aside,
   findings,
 }: {
@@ -227,6 +241,8 @@ function Layout3DFrame({
   /** 3D の右上（視点を戻すボタンの下）に重ねるもの（軌道の図）と、太陽の矢印（熱の非定常） */
   corner?: ReactNode;
   sun?: SunArrow | null;
+  /** 外から決める関節の角度（熱）。あれば、関節の欄と知らせを出さない */
+  jointAngles?: JointAngles;
   /** インスペクタの代わりに右へ置くもの（熱の節点の一覧） */
   aside?: ReactNode;
 }) {
@@ -257,7 +273,8 @@ function Layout3DFrame({
   const shapeFiles = useShapeFiles(design);
   // 関節の角度を変えて見る（配置のページだけ。設計は変えない）。形態を替えたら書かれた姿勢に戻す（則と範囲の基準の姿勢が変わるため）
   const [view, setView] = useState({ configuration, angles: WRITTEN_POSE });
-  const angles = fill && view.configuration === configuration ? view.angles : WRITTEN_POSE;
+  const chosen = fill && view.configuration === configuration ? view.angles : WRITTEN_POSE;
+  const angles = jointAngles ?? chosen;
   const turned = useMemo(() => activeAngles(design.parts, angles), [design, angles]);
   const posed = useMemo(() => posedBoxes(boxes, design.parts, angles), [boxes, design, angles]);
   const moving = turned.length > 0;
@@ -390,7 +407,7 @@ function Layout3DFrame({
           {boxes.length > 0 && (
             <ViewControls3D onZoom={zoomBy} onRoll={rollBy} onHome={goHome} cube={helpers.gizmo} />
           )}
-          {moving && (
+          {moving && !jointAngles && (
             <JointPoseNotice
               angles={turned}
               onReset={() => setView({ configuration, angles: WRITTEN_POSE })}

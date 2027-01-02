@@ -174,7 +174,7 @@ Run `fune -C <copy of fixtures/demo-6u> analyze thermal.steady --json`. The demo
 
 ### Limits
 
-- Internal view factors and enclosure radiation, conductive links, and GUI thermal image geometry use the written pose. The `joint_pose` check records this scope. The covered, facing and exposed fractions in the shadowing report are means over the sunlit samples, and the lists of covering and facing parts include a part that covers or faces at the written pose or at any sampled pose.
+- Internal view factors and enclosure radiation, and conductive links use the written pose. The GUI thermal image turns the parts to the joint angles: for the transient, those of the chosen sample (`joint:<part>` in `series`); for a steady case or the worst case, which have no single time, a `fixed` joint at its written angle and a tracking joint at the written pose. A joint that moves neither an external surface nor a shadow box is not in the thermal input, so the transient image keeps it at the written pose. The `joint_pose` check records this scope. The covered, facing and exposed fractions in the shadowing report are means over the sunlit samples, and the lists of covering and facing parts include a part that covers or faces at the written pose or at any sampled pose.
 - The grid rounding of tracking shadows changes a lit fraction by at most the bound stated under Quantisation error in [Power](power.md); near grazing incidence the fraction can change by up to 1.
 - Orbit averaging removes the temperature swing (see `thermal.transient`).
 - Input values are checked before the network is built: the consumed power of a heat source must be finite and not negative (also when `heat_fraction` is written), and the mount conductance, the per-area contact conductance and the radiative exchange area must be finite and not negative, so a negative value cannot cancel a positive mount on the same node pair. A `power`, `rf_output` or `heat_fraction` that is written but cannot be read is a missing input naming the part, not an absent value (an unreadable `rf_output` does not matter when `heat_fraction` is given). The same holds for `setpoint`, the temperature ranges (`temp_survival`, `temp_op`, `temp_perf`) and the `area`, `absorptivity` and `emissivity` of an outer surface.
@@ -233,7 +233,7 @@ The run starts from the orbit-average steady state, which removes most of the st
 
 | Field | Unit | Meaning |
 |---|---|---|
-| `series` | s, K, W | Sample times, node temperatures, total absorbed external heat (`absorbed`) and heater power (`heater:<part>`) |
+| `series` | s, K, W, rad | Sample times, node temperatures, total absorbed external heat (`absorbed`), heater power (`heater:<part>`) and the joint angles used for the external heat (`joint:<part>`) |
 | `nodes` | K, s | Sampled minimum, maximum, time mean, times of the extrema, range checks |
 | `heaters` | 1, W, s | Full-run and last-cycle duty, mean power, switch count, longest on-period, saturation flag |
 | `integration` | 1, K, s | Segment, accepted, rejected and event counts, right-hand-side evaluations, tolerances |

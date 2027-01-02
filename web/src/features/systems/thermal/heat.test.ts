@@ -7,7 +7,14 @@ import type {
 } from "@/api/types";
 import { heatRatio } from "@/lib/heat-scale";
 import { heatHex, toneHex } from "@/lib/tone";
-import { heatScaleOf, nodeTemperatures, partHeatColors, transientTemperatures } from "./heat";
+import { fixture } from "@/test/fixture";
+import {
+  heatScaleOf,
+  jointAnglesOf,
+  nodeTemperatures,
+  partHeatColors,
+  transientTemperatures,
+} from "./heat";
 
 describe("熱画像の色", () => {
   const environment = {
@@ -154,5 +161,45 @@ describe("熱画像の色", () => {
     expect(worst("OBC")).toBe(toneHex.gray);
     expect(cold("bat_1")).toBe(toneHex.gray);
     expect(partHeatColors(undefined, new Map(), scale)("obc_a")).toBe(toneHex.gray);
+  });
+});
+
+describe("熱画像の関節の角度", () => {
+  const joint = {
+    pivot: [0, 0, 0] as [number, number, number],
+    axis: [0, 0, 1] as [number, number, number],
+  };
+  const parts = [
+    { ...fixture.parts[0]!, id: "PADDLE", joint_motion: joint },
+    { ...fixture.parts[0]!, id: "ARM", joint_motion: { ...joint, fixed_angle: 0.5 } },
+  ];
+  const transient = {
+    series: {
+      t: [0, 60],
+      channels: [
+        { key: "OBC", kind: "node_temperature", subject: "OBC", values: [250, 330] },
+        { key: "joint:PADDLE", kind: "joint_angle", subject: "PADDLE", values: [0.1, 0.2] },
+        { key: "joint:ARM", kind: "joint_angle", subject: "ARM", values: [0.5, 0.5] },
+      ],
+    },
+  } as unknown as ThermalTransientOutput;
+
+  it("非定常は選んだ時刻の角度（範囲外の時刻は端に丸める）", () => {
+    const at = (index: number) => [
+      ...jointAnglesOf({ kind: "transient", index }, parts, transient),
+    ];
+    expect(at(0)).toEqual([
+      ["PADDLE", 0.1],
+      ["ARM", 0.5],
+    ]);
+    expect(at(9)).toEqual([
+      ["PADDLE", 0.2],
+      ["ARM", 0.5],
+    ]);
+  });
+
+  it("定常と最悪は fixed の関節だけを書かれた角度にする", () => {
+    expect([...jointAnglesOf({ kind: "worst" }, parts, transient)]).toEqual([["ARM", 0.5]]);
+    expect([...jointAnglesOf({ kind: "case", id: "hot" }, parts, null)]).toEqual([["ARM", 0.5]]);
   });
 });

@@ -349,7 +349,7 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
         format!(
             "Power uses the joint angle on {ids} for solar incidence.{rate} {shadows}. Thermal external heating (direct solar, albedo, \
              planetary infrared, the direct-solar shadows between parts, covered and facing faces and emission to space) follows the joint too. Thermal \
-             internal view factors, enclosure radiation, conduction and the thermal image use the written pose. \
+             internal view factors, enclosure radiation and conduction use the written pose. \
              The headline mass properties and RCS unloading apply the angle of a fixed joint and keep a tracking one at the written pose; the attitude analyses (slew time, reaction wheel \
              unloading frequency, disturbance torques) take the worst case over the range of a tracking joint, the areas of the aerodynamic and solar-pressure torques follow the angle at each time, and interference and cone \
              clearance sweep the joint range and report overlaps and cone intrusions at other angles"
@@ -359,16 +359,8 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
 
 /// 関節の角度の系列（`joint:<部品の ID>`。`subject` は関節を持つ部品）。
 pub fn joint_angle_channels(traces: &[JointTrace]) -> Vec<crate::spec::Channel> {
-    use crate::spec::{Channel, ChannelKind};
     traces
         .iter()
-        .map(|t| {
-            Channel::of::<Angle>(
-                format!("joint:{}", t.id),
-                ChannelKind::JointAngle,
-                t.angle.clone(),
-            )
-            .about(&t.id)
-        })
+        .map(|t| crate::joint::angle_channel(&t.id, t.angle.clone()))
         .collect()
 }
