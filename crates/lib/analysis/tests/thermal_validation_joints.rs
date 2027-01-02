@@ -32,6 +32,7 @@ fn joint(axis: Vec3, law: SolarJointLaw, parts: &[&str]) -> ThermalJoint {
         axis,
         law,
         range: None,
+        max_rate: None,
         parts: parts.iter().map(|id| (*id).into()).collect(),
     }
 }

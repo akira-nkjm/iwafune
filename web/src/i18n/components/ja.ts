@@ -106,6 +106,8 @@ export const componentsJa = {
       range: "可動範囲",
       rangeHint: "min .. max に単位を付ける。例: -180 .. 180 deg。空は制限なし",
       rangeNone: "制限なし",
+      maxRate: "駆動の角速度の上限",
+      maxRateHint: "最も速く回る角速度を単位つきで。例: 1 deg/s。空は制限なし",
       inConfiguration: (id: string) => `形態 ${id} での則`,
       inMode: (id: string) => `モード ${id} での則`,
       description:
