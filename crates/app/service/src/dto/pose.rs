@@ -34,6 +34,10 @@ pub struct JointView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub range: Option<String>,
+    /// 駆動の角速度の上限（`"1 deg/s"`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub max_rate: Option<String>,
     /// 形態とモードの則の上書き（効く順に、形態、モード。無ければ省く）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<JointOverrideView>>")]

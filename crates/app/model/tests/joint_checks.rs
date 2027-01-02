@@ -79,6 +79,25 @@ fn the_axis_and_the_tracked_direction_are_checked() {
 }
 
 #[test]
+fn the_drive_rate_limit_is_checked() {
+    let with = |value: f64, unit: &str| {
+        found(Joint {
+            max_rate: Some(Quantity::new(value, unit)),
+            ..tracking()
+        })
+    };
+    assert!(only_scope(&with(0.5, "deg/s")));
+    for value in [0.0, -1.0, f64::INFINITY] {
+        assert!(has(
+            &with(value, "deg/s"),
+            "joint.max_rate",
+            Severity::Error
+        ));
+    }
+    assert!(has(&with(1.0, "deg"), "unit.dimension", Severity::Error));
+}
+
+#[test]
 fn the_range_and_the_angle_are_checked() {
     let mut j = tracking();
     j.range = Some(degrees(10.0, 10.0));

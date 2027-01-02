@@ -196,6 +196,7 @@ fn print_joint(r: &PartRow, out: &Out) {
         ("track", &j.track),
         ("angle", &j.angle),
         ("range", &j.range),
+        ("max_rate", &j.max_rate),
     ] {
         if let Some(v) = value {
             t.row(vec![C::Text(name.into()), C::Text(v.clone())]);

@@ -223,7 +223,7 @@ impl Analysis for SensorFov {
             channels: Vec::new(),
             shadows: timeline::caster_windows(input.timeline.orbit(), &samples),
         };
-        let poses = joint_poses(&motion, &geometry);
+        let poses = joint_poses(&motion, &t, &geometry);
         let mut sensors = Vec::new();
         for (i, s) in input.sensors.iter().enumerate() {
             let written = s.boresight.normalized().unwrap_or(Vec3::Z);
@@ -249,12 +249,12 @@ impl Analysis for SensorFov {
 }
 
 /// サンプルごとの関節の姿勢（角度が決まらない点は 1 つ前の角度を保つので、時刻の順に求める）。
-fn joint_poses(motion: &JointChain, geometry: &[Geometry]) -> Vec<Vec<JointPose>> {
+fn joint_poses(motion: &JointChain, t: &[f64], geometry: &[Geometry]) -> Vec<Vec<JointPose>> {
     let mut previous = Vec::new();
-    geometry
-        .iter()
-        .map(|g| {
-            previous = motion.at(g.sun_body, &previous);
+    t.iter()
+        .zip(geometry)
+        .map(|(&t_s, g)| {
+            previous = motion.at(t_s, g.sun_body, &previous);
             previous.clone()
         })
         .collect()

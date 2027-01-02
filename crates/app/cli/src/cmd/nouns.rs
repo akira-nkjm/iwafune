@@ -122,6 +122,7 @@ fn joint_op(j: &crate::args::JointArgs) -> anyhow::Result<Op> {
         track: j.track.clone(),
         angle: j.angle.clone(),
         range: j.range.clone(),
+        max_rate: j.max_rate.clone(),
         configuration: j.configuration.clone(),
         mode: j.mode.clone(),
         remove: j.rm,
