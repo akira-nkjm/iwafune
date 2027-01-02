@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import type {
   OrbitView,
   OrbitViewBody,
@@ -8,6 +8,7 @@ import type {
 } from "@/api/types";
 import { localized, useT } from "@/i18n";
 import { EquiPlane } from "./EquiPlane";
+import { type Fit, fitKey, fittedLayers } from "./fit";
 import {
   type EarthSight,
   earthSightAt,
@@ -17,16 +18,15 @@ import {
   helioPlanets,
   type PlanetNow,
   planetsNow,
-  reach,
+  SCENE_EXTENT,
+  sceneScale,
   shownEclipticPaths,
   spacecraftAt,
 } from "./heliocentric-model";
 import { LazySpaceView } from "./LazySpaceView";
 import { type PlaneDim, planeBounds, toPlane } from "./rotating-model";
-import { orbitLayers, phaseTone, scale3, type Vec3 } from "./view-model";
+import { isMuted, orbitLayers, phaseTone, scale3, type Vec3 } from "./view-model";
 
-/** 3D の場面の大きさ（軌道の広がりを、場面の座標でこの値にそろえる） */
-const SCENE_EXTENT = 10;
 /** 3D の太陽の球の、場面の広がりに対する比の下限（実際の大きさは見えないほど小さいので、図の目印として下げ止める） */
 const SUN_MIN_RATIO = 0.012;
 
@@ -42,6 +42,9 @@ interface DrawingProps {
   craft: Vec3 | null;
   sight: EarthSight | null;
   current: number | null;
+  fit: Fit;
+  fitKey: string;
+  tools?: ReactNode;
 }
 
 /**
@@ -55,6 +58,8 @@ export function HeliocentricDrawing({
   current,
   t,
   dim,
+  fit,
+  tools,
 }: {
   view: OrbitView;
   frame: OrbitViewFrame;
@@ -62,6 +67,9 @@ export function HeliocentricDrawing({
   current: number | null;
   t: number;
   dim: PlaneDim;
+  /** 縮尺を合わせる相手（惑星の軌道はいつも収める） */
+  fit: Fit;
+  tools?: ReactNode;
 }) {
   const m = useT().conditions.viewer;
   const sun = helioCentral(view, frame);
@@ -82,6 +90,9 @@ export function HeliocentricDrawing({
     craft,
     sight,
     current,
+    fit,
+    fitKey: fitKey(fit, current, enabled),
+    tools,
   };
   return dim === "plane" ? (
     <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
@@ -129,21 +140,30 @@ function PlaneDrawing({
   craft,
   sight,
   current,
+  fit,
+  tools,
 }: DrawingProps) {
   const m = useT().conditions.viewer.helio;
-  const layers = useMemo(() => orbitLayers(paths, view.eclipses, toPlane), [paths, view.eclipses]);
+  const layers = useMemo(
+    () => orbitLayers(paths, view.eclipses, toPlane, current),
+    [paths, view.eclipses, current],
+  );
   const rings = useMemo(() => orbits.map(toPlane), [orbits]);
   const bounds = useMemo(
     () =>
       planeBounds(
         [
-          ...layers.flatMap((l) => l.points),
+          ...fittedLayers(layers, fit).flatMap((l) => l.points),
           ...rings.flat(),
-          ...toPlane(marks.map((mk) => mk.position)),
+          ...toPlane(
+            marks
+              .filter((mk) => fit === "all" || !isMuted(mk.phase, current))
+              .map((mk) => mk.position),
+          ),
         ],
         sun?.radius.si ?? 0,
       ),
-    [layers, rings, marks, sun],
+    [layers, rings, marks, sun, fit, current],
   );
   return (
     <EquiPlane
@@ -178,6 +198,7 @@ function PlaneDrawing({
         }
       }
       bounds={bounds}
+      tools={tools}
     />
   );
 }
@@ -192,20 +213,16 @@ function SpaceDrawing({
   craft,
   sight,
   current,
+  fit,
+  fitKey: key,
+  tools,
 }: DrawingProps) {
   const m = useT().conditions.viewer.helio;
-  // 場面の座標は、軌道の広がりを SCENE_EXTENT にそろえる（拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く）
-  const k = useMemo(() => {
-    const far = Math.max(
-      ...paths.map(({ path }) => reach(path.position_m)),
-      ...orbits.map(reach),
-      0,
-    );
-    return far > 0 ? SCENE_EXTENT / far : 1;
-  }, [paths, orbits]);
+  // 場面の座標は拡大率を掛けるだけ。太陽は目印として下げ止めた大きさで描く
+  const k = useMemo(() => sceneScale(paths, orbits, current, fit), [paths, orbits, current, fit]);
   const layers = useMemo(
-    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k)),
-    [paths, view.eclipses, k],
+    () => orbitLayers(paths, view.eclipses, (points) => scale3(points, k), current),
+    [paths, view.eclipses, k, current],
   );
   const rings = useMemo(() => orbits.map((ring) => scale3(ring, k)), [orbits, k]);
   const one = (p: Vec3) => scale3([p], k)[0] ?? p;
@@ -213,6 +230,9 @@ function SpaceDrawing({
     <LazySpaceView
       layers={layers}
       extent={SCENE_EXTENT}
+      fit={fit}
+      fitKey={key}
+      tools={tools}
       graticule={false}
       sun={null}
       central={{
@@ -221,7 +241,12 @@ function SpaceDrawing({
         name: sun ? bodyName(sun) : undefined,
       }}
       rings={rings}
-      marks={marks.map((mk) => ({ name: markName(m.mark, mk), position: one(mk.position) }))}
+      fitRings
+      marks={marks.map((mk) => ({
+        name: markName(m.mark, mk),
+        position: one(mk.position),
+        muted: isMuted(mk.phase, current),
+      }))}
       bodies={planets.flatMap(({ planet, at }) =>
         at ? [{ name: bodyName(planet), position: one(at) }] : [],
       )}
