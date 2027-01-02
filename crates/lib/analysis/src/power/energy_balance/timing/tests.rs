@@ -24,6 +24,25 @@ fn timing(when: TimeWindow, start: Option<EventStart>) -> ModeTiming {
     ModeTiming { when, start }
 }
 
+/// 期間の終わりの近くの 1 周から選ぶ。
+fn select(t: &[f64], lit: &[bool], period: f64, duration: f64, timing: &ModeTiming) -> Selection {
+    let all = start_samples(t, period, duration, None);
+    select_starts(t, lit, all, duration, timing)
+}
+
+/// 時間帯を足すと、窓（100 s）がそこに重なる開始が加わり、最後の 1 周も残る。
+/// 手計算: 500〜800 s に重なる開始は 410〜790 s の 39 個、最後の 1 周は 1700〜2290 s の 60 個。最初のサンプルと、窓が期間に収まらない開始は加わらない。
+#[test]
+fn a_search_range_adds_the_windows_that_overlap_it() {
+    let (t, _) = grid();
+    let s = start_samples(&t, PERIOD, 100.0, Some(&(500.0..800.0)));
+    assert_eq!(s.len(), 39 + 60);
+    assert_eq!((t[s[0]], t[s[38]], t[s[39]]), (410.0, 790.0, 1700.0));
+    let s = start_samples(&t, PERIOD, 100.0, Some(&(0.0..1.0e9)));
+    assert_eq!(s.first().map(|&k| t[k]), Some(10.0));
+    assert_eq!(s.last().map(|&k| t[k]), Some(2900.0));
+}
+
 #[test]
 fn events_are_the_exit_and_entry_samples() {
     let (t, lit) = grid();
@@ -47,7 +66,7 @@ fn events_are_the_exit_and_entry_samples() {
 fn start_samples_cover_one_orbit_before_the_recovery_orbit() {
     // 窓 100 s: 終わり 3000 − 100 − 2×600 = 1700 s から 600 s 分（1700 以上 2300 未満）
     let (t, _) = grid();
-    let s = start_samples(&t, PERIOD, 100.0);
+    let s = start_samples(&t, PERIOD, 100.0, None);
     assert_eq!(
         (t[s[0]], t[*s.last().unwrap()], s.len()),
         (1700.0, 2290.0, 60)
@@ -58,7 +77,7 @@ fn start_samples_cover_one_orbit_before_the_recovery_orbit() {
 fn a_fixed_start_is_evaluated_only_there() {
     let (t, lit) = grid();
     // 蝕明け 1800 s + 50 s → 1850 s（1700〜2300 s に入る蝕明けはこの 1 つだけ）
-    let s = select_starts(
+    let s = select(
         &t,
         &lit,
         PERIOD,
@@ -69,7 +88,7 @@ fn a_fixed_start_is_evaluated_only_there() {
     assert_eq!(s.starts.iter().map(|&k| t[k]).collect::<Vec<_>>(), [1850.0]);
     assert_eq!(s.note, None);
     // 蝕入り 2200 s、オフセット 0
-    let s = select_starts(
+    let s = select(
         &t,
         &lit,
         PERIOD,
@@ -78,7 +97,7 @@ fn a_fixed_start_is_evaluated_only_there() {
     );
     assert_eq!(s.starts.iter().map(|&k| t[k]).collect::<Vec<_>>(), [2200.0]);
     // 負のオフセット: 1800 − 100 = 1700 s（ずらす 1 周の最初のサンプル）
-    let s = select_starts(
+    let s = select(
         &t,
         &lit,
         PERIOD,
@@ -92,7 +111,7 @@ fn a_fixed_start_is_evaluated_only_there() {
 fn a_window_only_shifts_inside_the_allowed_windows() {
     let (t, lit) = grid();
     let times = |w: TimeWindow| -> Vec<f64> {
-        let s = select_starts(&t, &lit, PERIOD, 100.0, &timing(w, None));
+        let s = select(&t, &lit, PERIOD, 100.0, &timing(w, None));
         assert_eq!(s.timing, DurationTiming::Windowed);
         assert_eq!(s.note, None);
         s.starts.iter().map(|&k| t[k]).collect()
@@ -113,7 +132,7 @@ fn a_window_only_shifts_inside_the_allowed_windows() {
 #[test]
 fn no_timing_searches_the_whole_orbit_and_says_so() {
     let (t, lit) = grid();
-    let s = select_starts(&t, &lit, PERIOD, 100.0, &ModeTiming::default());
+    let s = select(&t, &lit, PERIOD, 100.0, &ModeTiming::default());
     assert_eq!(s.timing, DurationTiming::Unspecified);
     assert_eq!(s.starts.len(), 60);
     assert_eq!(s.note, None);
@@ -127,7 +146,7 @@ fn no_timing_searches_the_whole_orbit_and_says_so() {
 fn unsatisfiable_timing_falls_back_to_the_search_with_a_reason() {
     let (t, lit) = grid();
     // 日照は 400 s しかないので、500 s の窓は収まらない
-    let s = select_starts(&t, &lit, PERIOD, 500.0, &timing(TimeWindow::Sunlit, None));
+    let s = select(&t, &lit, PERIOD, 500.0, &timing(TimeWindow::Sunlit, None));
     assert_eq!(s.timing, DurationTiming::Unspecified);
     assert!(
         s.note
@@ -137,7 +156,7 @@ fn unsatisfiable_timing_falls_back_to_the_search_with_a_reason() {
     );
     // 蝕が無ければ蝕明けは決まらない
     let all_lit = vec![true; t.len()];
-    let s = select_starts(
+    let s = select(
         &t,
         &all_lit,
         PERIOD,
@@ -152,7 +171,7 @@ fn unsatisfiable_timing_falls_back_to_the_search_with_a_reason() {
 fn a_fixed_start_outside_the_window_is_flagged() {
     let (t, lit) = grid();
     // 蝕明けは日照の始まりなので、日陰の窓（eclipse）とは合わない
-    let s = select_starts(
+    let s = select(
         &t,
         &lit,
         PERIOD,

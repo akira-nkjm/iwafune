@@ -380,7 +380,7 @@ fn earth_orbit_finds_the_moon_shadow_of_a_solar_eclipse() {
     assert!((timeline - season).abs() <= tol, "{timeline} vs {season}");
     // 途中の時刻に付け替えた軌道は、元の軌道のその時刻の状態と同じ
     let at = search.events[0].start;
-    let (before, lead) = input.orbit_before(at).unwrap();
+    let (before, lead) = input.orbit_before(at, o.period_s()).unwrap();
     assert!((lead - o.period_s()).abs() < 1e-6);
     let moved = before.state_at(lead).unwrap().r_eci;
     let same = o.state_at(at.seconds_since(o.epoch)).unwrap().r_eci;

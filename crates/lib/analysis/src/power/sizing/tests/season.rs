@@ -152,14 +152,8 @@ fn the_day_of_the_largest_beta_sizes_a_zenith_panel() {
     assert!(margin_on(&i, longest.epoch, longest.beta, a) > 0.0);
 }
 
-/// 月周回の軌道で、地球の影の蝕（数時間）が電池を決める。
-///
-/// 手計算: 負荷は日照も蝕も 100 W、放電効率 0.9、DoD 上限 0.3、満充電から。蝕の間は太陽電池が発電せず電池が 100/0.9 W を出す。
-/// 最深の放電は、連続した蝕の間の放電 `D`。地球の本影に入り続ける間（発電 0）は `100·T_umbra/0.9` 以上（その前後の半影の間に
-/// 月の影に入る分は、間の日照で充電しうるので下限に数えない）、蝕の全体（本影 + 半影）の間は
-/// `100·T_event/0.9` 以下なので、容量 `C = D/0.3` は `100·T_umbra/(0.9·0.3)` 以上 `100·T_event/(0.9·0.3)` 以下。
-#[test]
-fn a_parent_body_eclipse_sizes_the_battery() {
+/// 2029-06-26 の月食を含む月周回の軌道（日照も蝕も 100 W）と、その中の最長の蝕。
+fn lunar_eclipse_input() -> (SizingInput, crate::orbit::ParentEclipse) {
     let epoch = Epoch::parse("2029-06-24T00:00:00Z").unwrap();
     let mut orbit = OrbitSpec::circular_about(
         CentralBody::Moon,
@@ -182,6 +176,19 @@ fn a_parent_body_eclipse_sizes_the_battery() {
     i.timeline = t;
     let season = EclipseSeason::run(&i.season).unwrap();
     let event = season.parent_shadow.unwrap().longest.unwrap();
+    (i, event)
+}
+
+/// 月周回の軌道で、地球の影の蝕（数時間）が電池を決める。
+///
+/// 手計算: 負荷は日照も蝕も 100 W、放電効率 0.9、DoD 上限 0.3、満充電から。蝕の間は太陽電池が発電せず電池が 100/0.9 W を出す。
+/// 最深の放電は、連続した蝕の間の放電 `D`。地球の本影に入り続ける間（発電 0）は `100·T_umbra/0.9` 以上（その前後の半影の間に
+/// 月の影に入る分は、間の日照で充電しうるので下限に数えない）、蝕の全体（本影 + 半影）の間は
+/// `100·T_event/0.9` 以下なので、容量 `C = D/0.3` は `100·T_umbra/(0.9·0.3)` 以上 `100·T_event/(0.9·0.3)` 以下。
+#[test]
+fn a_parent_body_eclipse_sizes_the_battery() {
+    let (i, event) = lunar_eclipse_input();
+    let period = i.season.orbit.period_s();
     let o = Sizing::run(&i).unwrap();
     let ts = o.time_series.as_ref().unwrap();
     let parent = ts.candidates.last().unwrap();
@@ -190,9 +197,8 @@ fn a_parent_body_eclipse_sizes_the_battery() {
     // 面積は決めない候補日（1 周の収支は連続した蝕の間は成り立たない）。容量はこの日が決める
     assert!(parent.required_area.is_none() && !parent.governs_area);
     assert!(parent.governs_capacity);
-    // 期間は蝕の長さ + 前後の 1 周ずつを含む整数周回
-    let period = orbit.period_s();
-    assert!(parent.span.value() >= event.duration.value() + 2.0 * period);
+    // 期間は、蝕の前の入力の期間（2 周）+ 蝕の長さ + あとの 1 周を含む整数周回
+    assert!(parent.span.value() >= event.duration.value() + 3.0 * period);
     assert!(
         (parent.span.value() / period).fract().abs() < 1e-9
             || (parent.span.value() / period).fract() > 1.0 - 1e-9
@@ -223,6 +229,51 @@ fn a_parent_body_eclipse_sizes_the_battery() {
         "{}",
         note.message
     );
+}
+
+/// 入力の期間を延ばしても、ほかの天体の影の候補日の必要容量は小さくならない（満充電から始めるとき）。蝕の前の周回が増えるだけで、
+/// 最長継続時間のあるモードの開始は蝕の前後で調べるため。
+///
+/// 手計算の下限: 基本のモード（100 W）の上で MISSION（+200 W、1800 s）が地球の本影の中で動くとき、本影の間の放電は
+/// `(100·T_umbra + 200·1800)/0.9`、容量はその 1/0.3 倍以上。
+#[test]
+fn a_longer_span_still_searches_starts_around_the_eclipse() {
+    let (mut i, event) = lunar_eclipse_input();
+    let mode = |id: &str, sunlit: &str, eclipse: &str| {
+        let mut m = i.loads.modes[0].clone();
+        m.id = id.into();
+        m.assignments = vec![assignment(sunlit)];
+        m.eclipse = vec![assignment(eclipse)];
+        m
+    };
+    // BUSY は日照中だけ負荷が大きく、面積を大きくする（蝕のあと、電池がすぐに満充電に戻る）
+    let added = [mode("MISSION", "high", "high"), mode("BUSY", "high", "on")];
+    i.loads.modes.extend(added);
+    let part = &mut i.loads.parts[0];
+    part.states.push("high".into());
+    part.power
+        .by_state
+        .insert("high".into(), Qty::from_raw(300.0));
+    i.base_mode = Some("NOMINAL".into());
+    i.max_durations
+        .insert("MISSION".into(), Qty::from_raw(1800.0));
+    let mission = |i: &SizingInput| {
+        let o = Sizing::run(i).unwrap();
+        let ts = o.time_series.unwrap();
+        let target = ts.targets.iter().find(|t| t.id == "MISSION").unwrap();
+        (
+            target.required_capacity.value(),
+            ts.candidates.last().unwrap().span.value(),
+        )
+    };
+    let (short, span) = mission(&i);
+    let low = (100.0 * event.parent_umbra.value() + 200.0 * 1800.0) / (0.9 * 0.3);
+    assert!(short >= low, "{short} >= {low}");
+    let period = i.season.orbit.period_s();
+    i.timeline.sampling.span = Qty::from_raw(6.0 * period);
+    let (long, long_span) = mission(&i);
+    assert!((long_span - span - 4.0 * period).abs() < 1.0);
+    assert!(long >= short * (1.0 - 1e-6), "{long} >= {short}");
 }
 
 /// 月の影の蝕が季節の元期から 1 周以内に始まるときは、時系列を元期から始める（数値伝播の軌道は元期より前へ戻れない）。

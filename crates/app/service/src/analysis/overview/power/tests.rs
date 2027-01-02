@@ -172,8 +172,7 @@ fn sizing_compares_current_with_required() {
     let o = of(&page, "power.sizing");
     assert_eq!(bar_keys(o), ["area", "capacity"]);
     let bars = &o.chart.as_ref().unwrap().bars;
-    // デモ: 設計 2990 cm² / 必要 1552 cm²、設計 45.0 Wh / 必要 31.0 Wh（判定の文と同じ）。
-    // #1011 月の影を数え、2027-08-02 の日食で充電が減った直後の蝕の日が電池を決める（26.8 → 31.0 Wh。面積は変わらない）
+    // デモ: 設計 2990 cm² / 必要 1552 cm²、設計 45.0 Wh / 必要 26.8 Wh（判定の文と同じ）。
     // #424 部品どうしの影で発電が下がるので、必要な面積と容量が増えた（1295 → 1375 cm²、22.9 → 23.8 Wh）
     // #546 太陽センサを動かした（SS_PY を -Z 面の SS_MZ へ、SS_PX・SS_MX を y = -80 mm へ）ので熱の節点の構成が変わり、ヒーターの負荷が
     // 少し減って、必要な面積と容量が減った（1554 → 1552 cm²、26.9 → 26.8 Wh。下の 2 行はその後の値）
@@ -184,7 +183,7 @@ fn sizing_compares_current_with_required() {
         "1552 cm²"
     );
     assert_eq!(bars[1].value.as_ref().unwrap().display, "45.0 Wh");
-    assert_eq!(bars[1].reference.as_ref().unwrap().value.display, "31.0 Wh");
+    assert_eq!(bars[1].reference.as_ref().unwrap().value.display, "26.8 Wh");
     let ratio: f64 = 2990.0 / 1295.0;
     assert!((bars[0].fill - (ratio / 1.5).min(1.0)).abs() < 1e-3);
     assert_eq!(bars[0].reference.as_ref().unwrap().label.label, "必要");

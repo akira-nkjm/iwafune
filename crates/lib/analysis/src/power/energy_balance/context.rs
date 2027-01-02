@@ -163,6 +163,8 @@ pub(super) struct Context<'a> {
     laws: Option<&'a LawGeneration>,
     /// 発電の倍率
     scale: f64,
+    /// 最長継続時間の窓を重ねて調べる時間帯の追加 [s]（[`super::timing::start_samples`]）
+    pub(super) search: Option<Range<f64>>,
 }
 
 impl<'a> Context<'a> {
@@ -188,6 +190,7 @@ impl<'a> Context<'a> {
             cycle,
             laws: None,
             scale: 1.0,
+            search: None,
         }
     }
 
@@ -236,6 +239,7 @@ impl<'a> Context<'a> {
             cycle: self.cycle,
             laws: self.laws,
             scale: self.scale,
+            search: self.search.clone(),
         }
     }
 }

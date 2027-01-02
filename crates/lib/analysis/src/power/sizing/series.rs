@@ -120,16 +120,19 @@ pub(super) fn evaluate(
     input: &SizingInput,
     basis: &SeriesBasis,
 ) -> Result<Result<SizingTimeSeries, String>, AnalysisError> {
-    let inputs = basis
+    let (inputs, searches): (Vec<_>, Vec<_>) = basis
         .candidates
         .iter()
         .map(|c| balance_input(input, basis, c))
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .unzip();
     let shading = input.array.shading().map(Rc::new);
     let scaled = inputs
         .iter()
-        .map(|i| ScaledBalance::with_shading(i, shading.clone()))
-        .collect::<Result<Vec<_>, _>>()?;
+        .zip(searches)
+        .map(|(i, search)| Ok(ScaledBalance::with_shading(i, shading.clone())?.searching(search)))
+        .collect::<Result<Vec<_>, AnalysisError>>()?;
     let degradation = basis.used.life_factor.value() * basis.used.inherent_degradation;
     let per_area = degradation / basis.design_area;
     let mut found = Vec::with_capacity(scaled.len());
