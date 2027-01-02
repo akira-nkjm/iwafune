@@ -23,7 +23,7 @@ mod albedo;
 mod joint;
 mod shading;
 
-pub use crate::joint::{SolarJointLaw, SolarJointRange};
+pub use crate::joint::{JointLaws, SolarJointLaw, SolarJointRange};
 pub use albedo::{AlbedoModel, AlbedoSource, DEFAULT_RESPONSE, SolarAlbedo};
 pub use joint::{
     JointAngleSummary, JointState, JointTrace, SolarJoint, SolarJointMotion, joint_angle_channels,
@@ -192,7 +192,7 @@ impl SolarArray {
         life: SolarLife,
     ) -> Vec<Qty<Power>> {
         let mut state = self.joint_state();
-        self.advance_joints(&mut state, sun_dir_body);
+        self.advance_joints(&mut state, 0.0, sun_dir_body);
         let normals = self.panel_normals(&state);
         let pose = shading.map(|s| s.at(&state));
         self.panel_powers_at(pose.as_deref(), &normals, sun_dir_body, sunlit, flux, life)
@@ -300,12 +300,17 @@ impl SolarProfile {
         samples: &[TimelineSample],
         albedo: Option<&AlbedoModel>,
     ) -> Self {
-        Self::with_shading(array, samples, array.shading().as_ref(), albedo)
+        Self::with_shading(
+            (array, &JointLaws::new()),
+            samples,
+            array.shading().as_ref(),
+            albedo,
+        )
     }
 
-    /// 同じ太陽電池の組について、姿勢則を変えても影の前処理を使い回します。
+    /// 同じ太陽電池の組について、姿勢則や関節の則（`laws`。[`SolarArray::joint_state_with`]）を変えても影の前処理を使い回します。
     pub(crate) fn with_shading(
-        array: &SolarArray,
+        (array, laws): (&SolarArray, &JointLaws),
         samples: &[TimelineSample],
         shading: Option<&SolarShading<'_>>,
         albedo: Option<&AlbedoModel>,
@@ -314,12 +319,12 @@ impl SolarProfile {
         let mut panel_albedo = vec![Vec::new(); albedo.map_or(0, |_| array.panels.len())];
         // 反射がいつも 0 の入射（感度 0・アルベド 0）は、サンプルごとの 0 を作って持たない（`panel_albedo` が出すとき 0 の列にする）
         let reflects = albedo.filter(|m| m.reflects());
-        let mut angles = vec![Vec::with_capacity(samples.len()); array.joints.len()];
+        let mut joints = JointTrace::empty(array, samples.len());
         let mut shadow_samples = ShadowSamples::new();
-        let mut state = array.joint_state();
+        let mut state = array.joint_state_with(laws);
         for s in samples {
             let sun = s.sun_dir_body();
-            array.advance_joints(&mut state, sun);
+            array.advance_joints(&mut state, s.t_s, sun);
             let normals = array.panel_normals(&state);
             let pose = shading.filter(|_| s.sunlit > 0.0).map(|sh| sh.at(&state));
             let direct = array.sample_powers(pose.as_deref(), &normals, s, SolarLife::Bol);
@@ -339,19 +344,8 @@ impl SolarProfile {
             {
                 shadow_samples.push((pose, sun));
             }
-            for (trace, &a) in angles.iter_mut().zip(state.angles()) {
-                trace.push(a);
-            }
+            JointTrace::push(&mut joints, &state);
         }
-        let joints = array
-            .joints
-            .iter()
-            .zip(angles)
-            .map(|(j, angle)| JointTrace {
-                id: j.id.clone(),
-                angle,
-            })
-            .collect();
         Self {
             shadowing: shading.map(|s| s.summary(&shadow_samples)),
             eclipses: eclipses(samples),

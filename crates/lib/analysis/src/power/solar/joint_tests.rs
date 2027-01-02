@@ -41,6 +41,7 @@ fn tracking(axis: Vec3, track: Vec3, panels: &[&str]) -> SolarJoint {
         axis,
         law: SolarJointLaw::SunTracking { track },
         range: None,
+        max_rate: None,
         panels: panels.iter().map(|p| (*p).to_owned()).collect(),
         motion: None,
     }
@@ -90,7 +91,7 @@ fn out_of_plane_sun_leaves_the_elevation_as_the_incidence_angle() {
     );
     assert!((power_of(&a, s) - NORMAL_POWER * deg(20.0).cos()).abs() < 1e-9);
     let mut state = a.joint_state();
-    a.advance_joints(&mut state, s);
+    a.advance_joints(&mut state, 0.0, s);
     assert!((state.angles()[0] - deg(30.0)).abs() < 1e-12);
     let n = a.panel_normals(&state)[0];
     assert!((n.angle_to(s) - deg(20.0)).abs() < 1e-9);
@@ -104,7 +105,7 @@ fn only_the_panels_of_the_joint_move() {
         vec![tracking(Vec3::Z, Vec3::X, &["MOVES"])],
     );
     let mut state = a.joint_state();
-    a.advance_joints(&mut state, sun(90.0, 0.0));
+    a.advance_joints(&mut state, 0.0, sun(90.0, 0.0));
     let normals = a.panel_normals(&state);
     assert!((normals[0] - Vec3::Y).norm() < 1e-12, "{:?}", normals[0]);
     assert_eq!(normals[1], Vec3::Y);
@@ -118,11 +119,11 @@ fn angle_is_held_while_the_sun_is_along_the_axis() {
         vec![tracking(Vec3::Z, Vec3::X, &["P"])],
     );
     let mut state = a.joint_state();
-    a.advance_joints(&mut state, Vec3::Z);
+    a.advance_joints(&mut state, 0.0, Vec3::Z);
     assert_eq!(state.angles()[0], 0.0);
-    a.advance_joints(&mut state, sun(40.0, 10.0));
+    a.advance_joints(&mut state, 0.0, sun(40.0, 10.0));
     assert!((state.angles()[0] - deg(40.0)).abs() < 1e-12);
-    a.advance_joints(&mut state, -Vec3::Z);
+    a.advance_joints(&mut state, 0.0, -Vec3::Z);
     assert!((state.angles()[0] - deg(40.0)).abs() < 1e-12);
 }
 
@@ -138,7 +139,7 @@ fn travel_limits_hold_the_angle() {
     let a = array(vec![panel("P", Vec3::X)], vec![j.clone()]);
     a.validate().unwrap();
     let mut state = a.joint_state();
-    a.advance_joints(&mut state, sun(170.0, 0.0));
+    a.advance_joints(&mut state, 0.0, sun(170.0, 0.0));
     assert!((state.angles()[0] - deg(90.0)).abs() < 1e-12);
     // 90° のときの発電は cos(170° − 90°) = cos 80°
     assert!((power_of(&a, sun(170.0, 0.0)) - NORMAL_POWER * deg(80.0).cos()).abs() < 1e-9);
@@ -159,6 +160,7 @@ fn fixed_joint_turns_the_panel_by_its_angle() {
             angle: angle(deg(60.0)),
         },
         range: None,
+        max_rate: None,
         panels: vec!["P".to_owned()],
         motion: None,
     };
@@ -209,6 +211,160 @@ fn invalid_joints_are_rejected() {
         ],
     );
     assert!(two.validate().is_err());
+}
+
+// ---- 駆動の角速度の上限
+
+fn limited(rate_deg_s: f64) -> SolarJoint {
+    SolarJoint {
+        max_rate: Some(Qty::from_raw(deg(rate_deg_s))),
+        ..tracking(Vec3::Z, Vec3::X, &["P"])
+    }
+}
+
+/// `(時刻 [s], 太陽の方位 [deg])` の順に進めた角度 [deg]。
+fn angles_along(joint: SolarJoint, steps: &[(f64, f64)]) -> Vec<f64> {
+    let a = array(vec![panel("P", Vec3::X)], vec![joint]);
+    a.validate().unwrap();
+    let mut state = a.joint_state();
+    steps
+        .iter()
+        .map(|&(t, azimuth)| {
+            a.advance_joints(&mut state, t, sun(azimuth, 0.0));
+            state.angles()[0].to_degrees()
+        })
+        .collect()
+}
+
+fn assert_close(got: &[f64], want: &[f64]) {
+    assert_eq!(got.len(), want.len());
+    for (g, w) in got.iter().zip(want) {
+        assert!((g - w).abs() < 1e-9, "{got:?} != {want:?}");
+    }
+}
+
+/// 手計算（上限 1 deg/s）: 最初は 10° に追い付いた状態。太陽が 50° へ飛ぶと 10 s ごとに 10° ずつ進み、40 s 後に追い付く。
+/// 刻みの長さが変わっても、進む角度は経過時間に比例する。
+#[test]
+fn a_rate_limited_joint_turns_by_the_rate_times_the_elapsed_time() {
+    let steps = [
+        (0.0, 10.0),
+        (10.0, 50.0),
+        (15.0, 50.0),
+        (40.0, 50.0),
+        (60.0, 50.0),
+    ];
+    assert_close(
+        &angles_along(limited(1.0), &steps),
+        &[10.0, 20.0, 25.0, 50.0, 50.0],
+    );
+}
+
+/// 範囲の無い関節は ±180° をまたいで近いほうに回る（170° から −170° へは +20°）。
+#[test]
+fn an_unlimited_range_turns_the_short_way_across_half_a_turn() {
+    let steps = [(0.0, 170.0), (5.0, -170.0), (15.0, -170.0), (20.0, -170.0)];
+    assert_close(
+        &angles_along(limited(1.0), &steps),
+        &[170.0, 175.0, -175.0, -170.0],
+    );
+}
+
+/// 範囲のある関節は範囲の外を通れない: ±175° の範囲で 170° から −170° へは、0° を通って 340° 戻る。
+#[test]
+fn a_joint_with_a_range_goes_back_through_its_range() {
+    let joint = SolarJoint {
+        range: Some(SolarJointRange {
+            min: angle(deg(-175.0)),
+            max: angle(deg(175.0)),
+        }),
+        ..limited(1.0)
+    };
+    let steps = [
+        (0.0, 170.0),
+        (170.0, -170.0),
+        (339.0, -170.0),
+        (340.0, -170.0),
+    ];
+    assert_close(&angles_along(joint, &steps), &[170.0, 0.0, -169.0, -170.0]);
+}
+
+/// 1 回転を超えて回れる関節（±270°）は、180° をまたいでもそのまま進む: 179° から太陽の −179° へは 181° へ 2° 回る。
+/// 同じ向きの角度が範囲に無くなれば（280° → −80°）、範囲の中を戻る。
+#[test]
+fn a_range_wider_than_a_turn_goes_on_past_half_a_turn() {
+    let joint = SolarJoint {
+        range: Some(SolarJointRange {
+            min: angle(deg(-270.0)),
+            max: angle(deg(270.0)),
+        }),
+        ..limited(1.0)
+    };
+    let steps = [
+        (0.0, 179.0),
+        (1.0, -179.0),
+        (2.0, -179.0),
+        (90.0, -91.0),
+        (190.0, -80.0),
+    ];
+    assert_close(
+        &angles_along(joint, &steps),
+        &[179.0, 180.0, 181.0, 269.0, 169.0],
+    );
+}
+
+/// 上限が太陽の動きより速ければ、上限の無い関節と同じ角度（ビットまで）。
+#[test]
+fn a_fast_enough_rate_changes_nothing() {
+    let steps: Vec<_> = (0..80)
+        .map(|k| (f64::from(k) * 10.0, f64::from(k) * 7.0))
+        .collect();
+    let free = angles_along(tracking(Vec3::Z, Vec3::X, &["P"]), &steps);
+    assert_eq!(angles_along(limited(1.0), &steps), free);
+}
+
+/// 熱の外部入熱とセンサの視野が使う連鎖（`JointChain`）は、同じ上限と時刻で電源と同じ角度になる。
+#[test]
+fn the_joint_chain_follows_the_same_limited_angle() {
+    use crate::joint::{JointChain, ThermalJoint};
+    let solar = limited(1.0);
+    let chain = JointChain::new(
+        "Thermal",
+        &[ThermalJoint {
+            id: solar.id.clone(),
+            parent: None,
+            pivot: Vec3::ZERO,
+            axis: solar.axis,
+            law: solar.law.clone(),
+            range: None,
+            max_rate: solar.max_rate,
+            parts: vec!["P".to_owned()],
+        }],
+        std::iter::once("P"),
+    )
+    .unwrap();
+    let steps = [(0.0, 10.0), (10.0, 120.0), (13.0, 170.0), (200.0, -170.0)];
+    let mut poses = Vec::new();
+    let chained: Vec<f64> = steps
+        .iter()
+        .map(|&(t, azimuth)| {
+            poses = chain.at(t, sun(azimuth, 0.0), &poses);
+            poses[0].angle.to_degrees()
+        })
+        .collect();
+    assert_close(&chained, &[10.0, 20.0, 23.0, -170.0]);
+    assert_eq!(chained, angles_along(solar, &steps));
+}
+
+#[test]
+fn a_rate_must_be_positive_and_finite() {
+    for rate in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(
+            array(vec![panel("P", Vec3::X)], vec![limited(rate)])
+                .validate()
+                .is_err()
+        );
+    }
 }
 
 // ---- ナディア指向の円軌道（軌道面の法線に回転軸を置いたパドル）
@@ -345,6 +501,7 @@ fn sunlit_analysis_reports_joint_angles() {
         sun: SolarSunlitSun::Timeline {
             timeline: Box::new(input.timeline.clone()),
         },
+        joint_laws: JointLaws::new(),
     };
     let out = SolarSunlit::run(&SolarSunlitInput {
         array: input.array.clone(),
@@ -381,4 +538,76 @@ fn a_shadow_box_may_only_be_listed_once() {
         array(vec![panel("P", Vec3::X), panel("Q", Vec3::X)], vec![a, b]).validate(),
         Err(AnalysisError::InvalidInput(_))
     ));
+}
+
+/// ケースの関節の則は、そのケースだけの則になる。0° に固定すると、則を書いた配列で回した結果と同じ値。
+#[test]
+fn a_sunlit_case_can_replace_the_joint_law() {
+    let input = orbit_input(0.0, true);
+    let case = |id: &str, joint_laws: JointLaws| SolarSunlitCase {
+        id: id.to_owned(),
+        label: String::new(),
+        sun: SolarSunlitSun::Timeline {
+            timeline: Box::new(input.timeline.clone()),
+        },
+        joint_laws,
+    };
+    let zero = SolarJointLaw::Fixed {
+        angle: Qty::from_raw(0.0),
+    };
+    let laws = JointLaws::from([("DRIVE".to_owned(), zero.clone())]);
+    let run = |array: &SolarArray, cases| {
+        SolarSunlit::run(&SolarSunlitInput {
+            array: array.clone(),
+            cases,
+        })
+        .unwrap()
+    };
+    let out = run(
+        &input.array,
+        vec![case("track", JointLaws::new()), case("held", laws)],
+    );
+    let mut written = input.array.clone();
+    written.joints[0].law = zero;
+    let held = run(&written, vec![case("held", JointLaws::new())]);
+    assert!((out.cases[0].bol.value() - NORMAL_POWER).abs() < NORMAL_POWER * 1e-3);
+    assert_eq!(out.cases[1].bol.value(), held.cases[0].bol.value());
+    assert!(out.cases[1].bol.value() < 0.6 * out.cases[0].bol.value());
+    assert_eq!(out.joint_angles[1].joint_angles[0].max.value(), 0.0);
+}
+
+/// 範囲 ±90° のパドルは、太陽が裏へ回ると反対側の端へ 180° 戻る。上限が無ければ瞬時に戻り、遅い駆動では遅れて、
+/// 発電が減る。減少の割合と軌道平均は互いに合う。上限を書かない入力には欄が無い。
+#[test]
+fn orbit_generation_reports_the_lag_and_the_loss_of_a_rate_limit() {
+    let run = |rate_deg_s: Option<f64>| {
+        let mut input = orbit_input(0.0, true);
+        input.array.joints[0].range = Some(SolarJointRange {
+            min: angle(deg(-90.0)),
+            max: angle(deg(90.0)),
+        });
+        input.array.joints[0].max_rate = rate_deg_s.map(|r| Qty::from_raw(deg(r)));
+        OrbitGeneration::run(&input).unwrap()
+    };
+    let free = run(None);
+    assert!(free.joint_rate.is_none());
+    // 軌道の角速度（約 0.06 deg/s）より速く、裏側の半周で戻り切れる
+    let quick = run(Some(100.0));
+    let report = quick.joint_rate.unwrap();
+    assert_eq!(report.by_joint[0].lagging_fraction.value(), 0.0);
+    assert_eq!(report.orbit_average_loss.value(), 0.0);
+    assert_eq!(quick.orbit_average.value(), free.orbit_average.value());
+    // 軌道の角速度より遅い
+    let slow = run(Some(0.03));
+    let report = slow.joint_rate.unwrap();
+    let lag = &report.by_joint[0];
+    assert_eq!(lag.id, "DRIVE");
+    let fraction = lag.lagging_fraction.value();
+    assert!(fraction > 0.5 && fraction <= 1.0, "{fraction}");
+    assert!(lag.max_lag.value() > deg(30.0));
+    let ideal = report.unlimited_orbit_average.value();
+    assert_eq!(ideal, free.orbit_average.value());
+    let loss = report.orbit_average_loss.value();
+    assert!(loss > 0.0 && (ideal - loss - slow.orbit_average.value()).abs() < 1e-9);
+    assert!((report.loss_fraction.value() - loss / ideal).abs() < 1e-12);
 }

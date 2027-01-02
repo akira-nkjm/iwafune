@@ -34,6 +34,31 @@ pub struct JointView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub range: Option<String>,
+    /// 駆動の角速度の上限（`"1 deg/s"`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub max_rate: Option<String>,
+    /// 形態とモードの則の上書き（効く順に、形態、モード。無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<JointOverrideView>>")]
+    pub overrides: Vec<JointOverrideView>,
+}
+
+/// 関節の則の上書き 1 つ（形態かモードの `[joint.<部品>]`。書かれたまま）。
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+pub struct JointOverrideView {
+    /// 上書きを書いた場所
+    pub site: fune_model::design::JointOverrideSite,
+    /// 則（`sun_tracking` か `fixed`）
+    pub law: fune_model::design::JointLaw,
+    /// 太陽に向ける部品座標の方向（`sun_tracking`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub track: Option<String>,
+    /// 一定の角度（`"30 deg"`。`fixed`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub angle: Option<String>,
 }
 
 /// 部品の取付点（ほかの部品を付ける点。`mount_points.<名前>`）。

@@ -303,3 +303,44 @@ fn two_joints_on_one_chain_are_reported_not_silently_reduced() {
     let ok = cli_json_any_verdict(&root, &["analyze", "power.orbit_generation"]);
     assert_eq!(ok["status"], "ok");
 }
+
+/// 駆動の角速度の上限を CLI で書くと、追い付けない時間の割合と発電の減少が出る。上限の無い関節の結果には欄が無く、
+/// 十分に速い上限では発電が変わらない。
+#[test]
+fn a_slow_drive_reports_its_lag_and_the_lost_generation() {
+    let (_t, root) = demo_copy_without_joint();
+    let paddle = |rate: Option<&str>| {
+        let mut args = vec![
+            "part",
+            "joint",
+            "SAP_PY",
+            "--axis",
+            "0 1 0",
+            "--law",
+            "sun_tracking",
+            "--track",
+            "1 0 0",
+            "--range",
+            "-180 .. 180 deg",
+        ];
+        args.extend(rate.iter().flat_map(|r| ["--max-rate", r]));
+        run_cli(&root, &args);
+        analyze(&root, "power.orbit_generation")["output"].clone()
+    };
+    let average = |o: &serde_json::Value| o["orbit_average"].as_f64().unwrap();
+    let free = paddle(None);
+    assert!(free.get("joint_rate").is_none());
+    let quick = paddle(Some("10 deg/s"));
+    assert_eq!(average(&quick), average(&free));
+    assert_eq!(quick["joint_rate"]["orbit_average_loss"], 0.0);
+    let slow = paddle(Some("0.001 deg/s"));
+    let rate = &slow["joint_rate"];
+    assert_eq!(rate["by_joint"][0]["id"], "SAP_PY");
+    assert!(rate["by_joint"][0]["lagging_fraction"].as_f64().unwrap() > 0.5);
+    assert_eq!(
+        rate["unlimited_orbit_average"].as_f64().unwrap(),
+        average(&free)
+    );
+    let loss = rate["orbit_average_loss"].as_f64().unwrap();
+    assert!(loss > 0.0 && (average(&free) - loss - average(&slow)).abs() < 1e-9);
+}

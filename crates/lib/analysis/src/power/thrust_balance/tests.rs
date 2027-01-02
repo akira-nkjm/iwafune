@@ -84,6 +84,7 @@ fn input(base: Option<&str>) -> EnergyBalanceInput {
         sequence_timing: Default::default(),
         base_mode: base.map(str::to_owned),
         mode_attitudes: BTreeMap::new(),
+        mode_joint_laws: BTreeMap::new(),
     }
 }
 
@@ -159,6 +160,7 @@ fn a_fixed_joint_that_turns_the_panel_edge_on_removes_the_generation() {
             angle: Qty::from_raw(std::f64::consts::FRAC_PI_2),
         },
         range: None,
+        max_rate: None,
         panels: vec!["PZ".to_owned()],
         motion: None,
     });
