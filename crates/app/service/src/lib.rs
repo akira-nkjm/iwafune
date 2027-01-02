@@ -27,6 +27,7 @@
 //! | `fixes` | 不足入力の直し方の候補（操作の種類・絞り込み・CLI のコマンド。`fune analyze` と GUI の行の操作が同じ候補を使う） |
 //! | `fetch` | 外部からの取得（`curl`。HTTPS だけ。宇宙天気と `self_update` が使う） |
 //! | `self_update` | `fune self-update`（最新のリリースの確認と、実行中の `fune` の置き換え。CLI だけ） |
+//! | `tool` | 自分で書いた解析との受け渡し（`fune-tool/1`。渡す値・単位の表・結果の検査と、Python の補助ライブラリ。docs/tool-protocol.md） |
 //! | `skill` | `fune skill`（AI エージェント向けの skill 本文 `skill/SKILL.md` をバイナリに埋め込み、`.claude/skills/fune/` などへ入れる。CLI だけ） |
 //! | `report` | 設計書に入れる表と図の書き出し（`fune report export`・`POST /report/export`。解析の結果から表・図・値を組み立て、ファイルの内容を返す。書き出すのは呼び出し側） |
 //! | `geometry` | 形状データの書き出し（`fune geometry export`・`GET /geometry/export`。外部の CAD・解析ツールが読む JSON） |
@@ -56,6 +57,7 @@ pub mod skill;
 mod stale_acknowledgements;
 pub mod system_modes;
 pub mod thermal_tables;
+pub mod tool;
 pub mod units;
 pub mod workspace;
 

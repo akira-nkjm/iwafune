@@ -10,6 +10,8 @@
 //!   （`kkg`・`mmAh`・`k1`・`kh` は拒否）。
 //! - 倍率 100 の `h`（ヘクト）は `hPa`・`hL` に限る。`hm`・`hs` のような綴りは時間の `h` との取り違えになりやすいため。
 
+use crate::{NAMED_UNIT_SYMBOLS, Unit, UnitError, named_unit};
+
 /// 接頭辞の記号と倍率。大きい順（先頭の文字はすべて異なる）。
 const PREFIXES: [(&str, f64); 12] = [
     ("T", 1e12),
@@ -57,6 +59,76 @@ pub(super) fn split_prefix(symbol: &str) -> Option<(&'static str, f64, &str)> {
             .strip_prefix(prefix)
             .map(|rest| (prefix, factor, rest))
     })
+}
+
+/// 接頭辞まで含めた記号 1 個（[`unit_symbols`]）。綴りは `prefix` と `base` をつないだもの。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UnitSymbol {
+    /// 接頭辞（無ければ空）
+    pub prefix: &'static str,
+    /// 接頭辞を除いた記号
+    pub base: &'static str,
+    /// 単位
+    pub unit: Unit,
+}
+
+/// 読める記号のすべて（表の記号と、それに接頭辞を付けたもの）。式を自分で読む外部のプログラムへ、表として渡すためのもの。
+pub fn unit_symbols() -> impl Iterator<Item = UnitSymbol> {
+    let plain = NAMED_UNIT_SYMBOLS.iter().filter_map(|&base| {
+        named_unit(base).map(|unit| UnitSymbol {
+            prefix: "",
+            base,
+            unit,
+        })
+    });
+    let prefixed = PREFIXES.iter().flat_map(|&(prefix, factor)| {
+        NAMED_UNIT_SYMBOLS.iter().filter_map(move |&base| {
+            let unit = prefixed_unit(prefix, factor, base).ok()?;
+            (!is_named(prefix, base)).then_some(UnitSymbol { prefix, base, unit })
+        })
+    });
+    plain.chain(prefixed)
+}
+
+/// `prefix` と `base` をつないだ綴りが、表の記号そのものか（`m` + `in` ではなく `min` のように、表の記号を先に読む）。
+fn is_named(prefix: &str, base: &str) -> bool {
+    NAMED_UNIT_SYMBOLS
+        .iter()
+        .any(|s| s.strip_prefix(prefix) == Some(base))
+}
+
+/// 綴り 1 個の、接頭辞を除いた記号。読めない綴りなら `None`。
+pub(crate) fn base_symbol(symbol: &str) -> Option<&str> {
+    if named_unit(symbol).is_some() {
+        return Some(symbol);
+    }
+    let (prefix, factor, rest) = split_prefix(symbol)?;
+    prefixed_unit(prefix, factor, rest).ok().map(|_| rest)
+}
+
+/// 表の記号 `rest` に接頭辞を付けた単位。
+pub(super) fn prefixed_unit(prefix: &str, factor: f64, rest: &str) -> Result<Unit, UnitError> {
+    let unit = named_unit(rest).ok_or(UnitError::UnknownUnit)?;
+    // `krad` は放射線分野では 1000 rad（= 10 Gy、旧吸収線量単位）。角度の
+    // キロラジアンとして黙って通すと TID 耐性が角度になるので、倍率 > 1 は拒否する。
+    if rest == "rad" && factor > 1.0 {
+        return Err(UnitError::AmbiguousRadian);
+    }
+    // affine 単位(温度の degC/degF 等)への接頭辞付与は物理的に無意味
+    // ("mdegC" など)。算術と同じく拒否し、offset を黙って保持しない。
+    if unit.is_affine() {
+        return Err(UnitError::AffineInArithmetic);
+    }
+    // 対数単位への接頭辞("kdB" 等)も同じく無意味。with_scale は基準値を
+    // 変えてしまい、別の単位を黙って作るので拒否する。
+    if unit.is_logarithmic() {
+        return Err(UnitError::LogarithmicInArithmetic);
+    }
+    // `kkg`・`mmAh`・`kh` のような、接頭辞を付けない単位への接頭辞。
+    if !accepts_prefix(prefix, rest) {
+        return Err(UnitError::UnknownUnit);
+    }
+    Ok(unit.with_scale(factor))
 }
 
 #[cfg(test)]

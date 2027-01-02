@@ -49,6 +49,8 @@ pub enum UnitError {
     AmbiguousRadian,
     /// 単位式の冪に小数（`Hz^0.5`）を書いた。分数は括弧付きの `^(1/2)` で書く。
     DecimalExponent,
+    /// 次元は同じだが、別の量の単位（トルクに `J`、温度差に `degC` など）。
+    OtherQuantity,
     /// 名前付きの次元が見つからない。
     UnknownDimension,
     /// 次元の算術で指数が表現範囲を超えた。
@@ -69,6 +71,9 @@ impl core::fmt::Display for UnitError {
                 write!(f, "value must be positive to express in a logarithmic unit")
             }
             UnitError::UnknownUnit => write!(f, "unknown unit"),
+            UnitError::OtherQuantity => {
+                write!(f, "a unit of another quantity that has the same dimension")
+            }
             UnitError::UnknownDimension => write!(f, "unknown dimension"),
             UnitError::AmbiguousRadian => write!(
                 f,

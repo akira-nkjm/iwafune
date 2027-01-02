@@ -276,6 +276,7 @@ All of them go to the user cache. If the running server failed to register a rel
 - [docs/guide/index.md](docs/guide/index.md): the user guide (install, quickstart, first satellite, concepts, CLI, GUI)
 - [docs/analyses/index.md](docs/analyses/index.md): the analyses and the formulas behind them
 - [docs/model.md](docs/model.md): design data, file formats, directory layout
+- [docs/tool-protocol.md](docs/tool-protocol.md): how the code of your own analysis gets its inputs and gives its result
 - [docs/report.md](docs/report.md): exporting tables and figures for a Typst report
 - [docs/geometry.md](docs/geometry.md): the JSON of the parts' geometry for CAD and analysis tools
 - [docs/architecture-overview.md](docs/architecture-overview.md) and [docs/architecture.md](docs/architecture.md): how the code is put together

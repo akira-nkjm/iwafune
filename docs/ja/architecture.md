@@ -508,7 +508,7 @@ AP-8/AE-8 のマップの古い係数ファイル（Jensen & Cain 1960、GSFC 12
 | Web: 役割とサブシステム | Web が、部品の役割やサブシステムの識別子を文字列と比べていないか（`web_roles.rs`、`web_systems.rs`） |
 | Web: ページ | ページの URL を `lib/nav.ts` の `paths` の外で組み立てていないか、`features/` を import するのが `features/` と `routes/` だけで、feature 間の import が許可リスト `FEATURE_EDGES` に限られているか（`web_pages.rs`） |
 | ユーザーに見せる文の言語 | 日本語と英語の名前の対を持つ許可済みのファイルを除き、Rust の文字列リテラルに日本語がないか（`english_text.rs`） |
-| 言語とファイル名 | Python のファイルがないか（言語は Rust と TypeScript だけ）、同じディレクトリに大文字・小文字だけが違うファイル名がないか（`main.rs`、`file_names.rs`） |
+| 言語とファイル名 | Python のファイルがないか（言語は Rust と TypeScript だけ。利用者の解析のために fune が配る補助ライブラリ `fune_tool.py` は例外）、同じディレクトリに大文字・小文字だけが違うファイル名がないか（`main.rs`、`file_names.rs`） |
 | 大きさ | 400 行を超えるファイルと 60 行を超える Rust の関数への警告（係数の表などのデータは除く。`sizes.rs`） |
 
 規則を足すときは、xtask にも足します。

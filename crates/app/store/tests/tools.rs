@@ -213,6 +213,37 @@ fn each_mistake_is_reported_at_its_line() {
     }
 }
 
+/// 単位の綴りだけではどの量か分からない属性（`K` は温度か温度差か）は、`dimension` を書くまで入力にできない。
+#[test]
+fn an_ambiguous_attribute_needs_its_dimension() {
+    let tool = "script = \"a.py\"\n\n[inputs]\nx = \"CAM.my_value\"\n";
+    let codes = |units: &str, dimension: &str| -> Vec<String> {
+        let def = format!("label = \"V\"\ntype = \"scalar\"\n{dimension}units = [{units}]\n");
+        let d = design(&[
+            ("defs/attribute/my_value.toml", &def),
+            ("tools/a/tool.toml", tool),
+        ]);
+        found(&d).into_iter().map(|x| x.code).collect()
+    };
+    assert_eq!(codes("\"K\"", ""), ["tool.dimension"]);
+    assert_eq!(
+        codes("\"K\"", "dimension = \"TemperatureDifference\"\n"),
+        [""; 0]
+    );
+    assert_eq!(codes("\"N*m\"", ""), [""; 0]);
+    assert_eq!(codes("\"degC\", \"K\"", ""), [""; 0]);
+    assert_eq!(codes("\"kg/m\"", ""), [""; 0]);
+}
+
+/// 組み込みの属性は、どれも量が決まる。
+#[test]
+fn every_builtin_attribute_has_a_definite_quantity() {
+    let d = design(&[]);
+    for def in d.attributes.values() {
+        assert!(def.quantity_name().is_ok(), "{}", def.id);
+    }
+}
+
 /// 動かすものはちょうど 1 つ。フォルダの名前は ID の規則に従い、大文字小文字だけの違いは認めない。
 #[test]
 fn a_tool_has_one_program_and_a_unique_id() {

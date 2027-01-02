@@ -508,7 +508,7 @@ the conversions are in [trapped-radiation.md](trapped-radiation.md). The trapped
 | Web: roles and subsystems | Whether the Web compares a part role or a subsystem identifier with a string (`web_roles.rs`, `web_systems.rs`) |
 | Web: pages | Whether page URLs are built outside `paths` in `lib/nav.ts`, and whether `features/` is imported only by `features/` and `routes/`, with imports between features limited to the allowlist `FEATURE_EDGES` (`web_pages.rs`) |
 | User text language | Whether Rust string literals hold no Japanese, outside the allowlisted files that hold bilingual name pairs (`english_text.rs`) |
-| Languages and file names | Whether there are no Python files (the only languages are Rust and TypeScript), and no two file names in one directory that differ only by case (`main.rs`, `file_names.rs`) |
+| Languages and file names | Whether there are no Python files (the only languages are Rust and TypeScript; the library `fune_tool.py`, which fune gives to the analyses of its users, is the exception), and no two file names in one directory that differ only by case (`main.rs`, `file_names.rs`) |
 | Size | A warning, not an error, for files over 400 lines and Rust functions over 60 lines (data such as coefficient tables excepted; `sizes.rs`) |
 
 When you add a rule, add it to xtask too.

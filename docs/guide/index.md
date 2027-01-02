@@ -65,6 +65,7 @@ You do not need to know Rust or TypeScript. You do need a terminal, git, and a b
 | Page | Read it to |
 |---|---|
 | [Data model](../model.md) | Look up every file format and key |
+| [Exchange with your own analyses](../tool-protocol.md) | Write the code of an analysis of your own |
 | [Report export](../report.md) | Export tables and figures for a Typst document |
 | [Geometry export](../geometry.md) | Export the parts' geometry for CAD and analysis tools |
 | [Trapped radiation data](../trapped-radiation.md) | See the models, sources and attribution of the radiation data |

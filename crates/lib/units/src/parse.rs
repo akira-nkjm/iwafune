@@ -34,6 +34,8 @@ mod prefix;
 
 pub(crate) use names::dimension_name_eq;
 pub use names::{named_dimensions, parse_dimension};
+pub(crate) use prefix::base_symbol;
+pub use prefix::{UnitSymbol, unit_symbols};
 
 /// 単位式を解析する。文法は本モジュールの冒頭 doc を参照。
 pub fn parse_unit(input: &str) -> Result<Unit, UnitError> {
@@ -252,27 +254,7 @@ fn parse_symbol(symbol: &str) -> Result<Unit, UnitError> {
     }
 
     let (prefix, factor, rest) = prefix::split_prefix(symbol).ok_or(UnitError::UnknownUnit)?;
-    let unit = named_unit(rest).ok_or(UnitError::UnknownUnit)?;
-    // `krad` は放射線分野では 1000 rad（= 10 Gy、旧吸収線量単位）。角度の
-    // キロラジアンとして黙って通すと TID 耐性が角度になるので、倍率 > 1 は拒否する。
-    if rest == "rad" && factor > 1.0 {
-        return Err(UnitError::AmbiguousRadian);
-    }
-    // affine 単位(温度の degC/degF 等)への接頭辞付与は物理的に無意味
-    // ("mdegC" など)。算術と同じく拒否し、offset を黙って保持しない。
-    if unit.is_affine() {
-        return Err(UnitError::AffineInArithmetic);
-    }
-    // 対数単位への接頭辞("kdB" 等)も同じく無意味。with_scale は基準値を
-    // 変えてしまい、別の単位を黙って作るので拒否する。
-    if unit.is_logarithmic() {
-        return Err(UnitError::LogarithmicInArithmetic);
-    }
-    // `kkg`・`mmAh`・`kh` のような、接頭辞を付けない単位への接頭辞（規則は `prefix`）。
-    if !prefix::accepts_prefix(prefix, rest) {
-        return Err(UnitError::UnknownUnit);
-    }
-    Ok(unit.with_scale(factor))
+    prefix::prefixed_unit(prefix, factor, rest)
 }
 
 #[cfg(test)]

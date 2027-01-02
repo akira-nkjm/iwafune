@@ -37,6 +37,7 @@ mod requirement_key_renames;
 mod requirements_compliance;
 mod root_pose;
 mod shared_catalog;
+mod tool_python;
 mod transfer_check;
 mod trapped_dose_missing;
 mod trapped_flux_missing;
