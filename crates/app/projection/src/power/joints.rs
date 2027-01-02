@@ -89,12 +89,14 @@ fn solar_joint(
     boxes: Vec<String>,
     m: &mut MissingInputs,
 ) -> Option<SolarJoint> {
+    let max_rate = pose::joint_max_rate(ctx, id, m);
     let (pivot, axis, law, range) = pose::joint_motion(ctx, id, m)?;
     Some(SolarJoint {
         id: id.to_owned(),
         axis,
         law,
         range,
+        max_rate: max_rate?,
         panels,
         motion: (!boxes.is_empty()).then_some(SolarJointMotion { pivot, boxes }),
     })

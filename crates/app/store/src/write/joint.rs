@@ -1,4 +1,4 @@
-//! 部品の関節 `[joint]` の表（`axis`・`law`・`track`・`angle`・`range` の順）と、形態とモードの則の上書き `[joint.<部品>]`
+//! 部品の関節 `[joint]` の表（`axis`・`law`・`track`・`angle`・`range`・`max_rate` の順）と、形態とモードの則の上書き `[joint.<部品>]`
 //! （`law`・`track`・`angle` の順）。部品のファイルへの書き込み（`set_joint`）と新しい部品ファイルは `part`。
 
 use super::Edits;
@@ -72,6 +72,9 @@ pub(super) fn joint_table(j: &Joint) -> Table {
     insert_law(&mut t, j.law, j.track.as_ref(), j.angle.as_ref());
     if let Some(r) = &j.range {
         t.insert("range", Item::Value(encode_range(r, None)));
+    }
+    if let Some(rate) = &j.max_rate {
+        t.insert("max_rate", Item::Value(encode_quantity(rate)));
     }
     t
 }
