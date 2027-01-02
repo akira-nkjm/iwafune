@@ -278,6 +278,7 @@ fn a_heliocentric_transfer_gets_the_ecliptic_view_marks_and_planets() {
         d.light_time_range
     );
     assert_eq!(d.light_time.len(), path.t_s.len());
+    assert!(cruise.readouts.as_ref().unwrap().altitude.is_none());
     // 火星までの 10 か月の巡航では、地球は太陽の向こうへ回らない
     assert!(cruise.earth_sight.as_ref().unwrap().hidden.is_empty());
     // 印のあるマヌーバは、日付の無いものの一覧に入らない
@@ -567,4 +568,12 @@ fn the_altitude_range_of_many_revolutions_reaches_the_perigee() {
     // 月と太陽の摂動で近地点は動くので、二体の値から 5%
     let min = p.altitude.as_ref().unwrap().min.si;
     assert!((min / 15_669e3 - 1.0).abs() < 0.05, "{min}");
+    // 始めは遠地点: 100000 − 6378.137 = 93621.9 km
+    let altitude = p.readouts.as_ref().unwrap().altitude.as_ref().unwrap();
+    assert_eq!(altitude.len(), n);
+    assert_eq!(altitude[0], "93622 km");
+    // 34.6 周なので、35 周目の途中で終わる
+    assert_eq!(path.revolution_starts_s.len(), 35);
+    let first = path.revolution_starts_s[1] / 86_400.0;
+    assert!((first / 1.736 - 1.0).abs() < 0.05, "{first} d");
 }

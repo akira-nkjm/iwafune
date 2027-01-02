@@ -33,4 +33,9 @@ coarse_turn: QuantityView | null,
  * 1 周の長さの目安 [s]。周期的な軌道は周期、1 回限りの軌道は 1 周する時間の平均（1 周に満たなければ `None`）。
  * 再生の速さの初めの値に使う
  */
-revolution_s: number | null, };
+revolution_s: number | null, 
+/**
+ * 各周回の始めの時刻（区間の始めからの秒。昇順で、先頭は 0）。始めの向きから中心のまわりを 1 周するごとに 1 つで、最後の周回は
+ * 途中で終わりうる。繰り返す軌道と 1 周に満たない軌道は 0 だけ
+ */
+revolution_starts_s: Array<number>, };

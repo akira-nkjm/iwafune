@@ -32,6 +32,14 @@ pub(super) fn readouts(s: &Sampled) -> OrbitViewReadouts {
             .iter()
             .map(|&t| s.start.plus_seconds(t).to_iso())
             .collect(),
+        altitude: (central != CentralBody::Sun).then(|| {
+            let si: Vec<f64> = path
+                .r_m
+                .iter()
+                .map(|r| r.norm() - central.radius_m())
+                .collect();
+            displays(&si, Length::name())
+        }),
         distances,
     }
 }

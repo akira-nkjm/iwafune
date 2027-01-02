@@ -61,6 +61,16 @@ impl Scan {
         (total >= TAU).then_some(span_s * TAU / total)
     }
 
+    /// 各周回の始めの時刻 [s]（始めの向きから、向きの変わりの積算が 1 周ぶん進むごと。先頭は 0）。
+    pub fn revolution_starts_s(&self) -> Vec<f64> {
+        let total = self.turned.last().copied().unwrap_or(0.0);
+        (0..)
+            .map(|k| f64::from(k) * TAU)
+            .take_while(|a| *a == 0.0 || *a < total)
+            .map(|a| if a == 0.0 { 0.0 } else { self.time_of(a) })
+            .collect()
+    }
+
     /// 向きの変わりの積算が `angle` になる時刻 [s]（刻みの間は線形補間）。
     fn time_of(&self, angle: f64) -> f64 {
         interpolate(&self.turned, &self.t_s, angle)

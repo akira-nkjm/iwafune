@@ -7,6 +7,7 @@ import { Button } from "@/ui/button";
 import type { Fit } from "./fit";
 import { PhaseList, UndatedManeuvers } from "./PhaseList";
 import { RotatingNotes } from "./RotatingDrawing";
+import { revolutionStarts } from "./revolutions";
 import {
   companionsOf,
   type FrameChoice,
@@ -349,6 +350,7 @@ export function FrameViewer({
           t={t}
           span={span}
           step={sliderStep(span, revolution)}
+          starts={revolutionStarts(phase)}
           onChange={setTime}
           playing={play.playing}
           onPlaying={play.setPlaying}

@@ -289,6 +289,12 @@ fn path(view: &LegView, central: CentralBody) -> OrbitViewPath {
             .coarse_turn_rad
             .map(|a| quantity_auto(a, Angle::name())),
         revolution_s: view.path.revolution_s,
+        revolution_starts_s: view
+            .path
+            .revolution_starts_s
+            .iter()
+            .map(|t| round4(*t))
+            .collect(),
     }
 }
 

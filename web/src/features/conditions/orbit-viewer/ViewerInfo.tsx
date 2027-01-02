@@ -5,8 +5,9 @@ import { toneVar } from "@/lib/tone";
 import { Formatted } from "@/quantity/Formatted";
 import { earthHiddenAt } from "./heliocentric-model";
 import { sampleIndex, stationTone, visibleStationsAt } from "./overlay-model";
+import { revolutionAt, revolutionStarts } from "./revolutions";
 
-/** この時刻の値。左の欄の下に置く。日付と距離は最も近いサンプル、可視はその時刻の区間を読む。 */
+/** この時刻の値。左の欄の下に置く。日付・高度・距離は最も近いサンプル、可視はその時刻の区間を読む。 */
 export function ViewerReadout({
   title,
   phase,
@@ -25,6 +26,8 @@ export function ViewerReadout({
   const m = useT().conditions.viewer;
   const i = sampleIndex(phase, t);
   const date = phase.readouts?.dates[i];
+  const altitude = phase.readouts?.altitude?.[i];
+  const starts = revolutionStarts(phase);
   const distances = phase.readouts?.distances;
   const hidden = earthHiddenAt(phase, t);
   const visible = visibleStationsAt(phase, stations, t);
@@ -40,6 +43,22 @@ export function ViewerReadout({
       <dd className="text-ink">
         <Formatted si={t} dimension="Time" fallback="…" />
       </dd>
+      {starts.length > 0 && (
+        <>
+          <dt>{m.readout.revolution}</dt>
+          <dd className="num text-ink" data-testid="viewer-revolution">
+            {revolutionAt(starts, t) + 1} / {starts.length}
+          </dd>
+        </>
+      )}
+      {altitude && (
+        <>
+          <dt>{m.readout.altitude}</dt>
+          <dd className="num min-w-0 text-ink" data-testid="viewer-altitude">
+            {altitude}
+          </dd>
+        </>
+      )}
       <dt>{m.readout.start}</dt>
       <dd className="num min-w-0 break-all text-ink">{phase.start ?? "—"}</dd>
       {date && (
