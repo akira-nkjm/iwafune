@@ -158,9 +158,6 @@ fn station_visibility(
 }
 
 fn footprints(s: &Sampled, stations: &[GroundStation]) -> Vec<OrbitViewFootprint> {
-    let Some(track) = &s.view.ground_track else {
-        return Vec::new();
-    };
     let mut groups: Vec<(f64, OrbitViewFootprint)> = Vec::new();
     let radius_m = s.orbit.central().radius_m();
     for station in stations {
@@ -169,8 +166,9 @@ fn footprints(s: &Sampled, stations: &[GroundStation]) -> Vec<OrbitViewFootprint
             footprint.station_ids.push(station.id.clone());
             continue;
         }
-        let (radius_rad, map_outline) = track
-            .iter()
+        let (radius_rad, map_outline) = s
+            .view
+            .track_at_samples()
             .zip(&s.view.path.r_m)
             .map(|(center, r)| {
                 let angle = footprint_radius_rad(radius_m, r.norm(), el);

@@ -9,6 +9,7 @@
 //!   点を足す。これが [`MAX_POINTS`] に収まる軌道（周期的な軌道はほぼすべて）は、ここまで。
 //! - 収まらない軌道（何周もする 1 回限りの軌道）は、等分の点に、細かくたどって積算した向きの変わりが [`MANY_TURN_DEG`] 進むごとの点を
 //!   足す。上限は [`MANY_TURN_MAX_POINTS`] で、収まらなければ角を広げ、その角を [`SampledPath::coarse_turn_rad`] に残す。
+//! - 地上軌跡は、軌道の点の間隔が長い所だけ点を足す（[`TRACK_SPIN_DEG`]）。
 //! - 距離の範囲（[`LegView::radius_m`]・[`LegView::earth_distance_m`]）は描く点からではなく、細かくたどった列から求める。
 //!
 //! 時刻はすべて軌道の元期からの秒（天体の位置の列は呼び手が決めた原点から）。天体の位置の列の点の数は [`body_path_points`]（下限 [`BODY_PATH_POINTS`]、上限 [`MAX_POINTS`]）。
@@ -26,6 +27,7 @@ pub use rotating::{
 
 use crate::spec::{AnalysisError, ensure_positive};
 use sampling::{Scan, between_rows, draw_points, extent};
+use sat_astro::constants::OMEGA_EARTH;
 use sat_astro::ephem::CentralBody;
 use sat_astro::ground::{GroundTrackPoint, ground_track_of};
 use sat_astro::math::Vec3;
@@ -45,6 +47,9 @@ pub const MAX_POINTS: usize = 720;
 pub const MANY_TURN_DEG: f64 = 6.0;
 /// [`MAX_POINTS`] に収まらない軌道の点の数の上限。
 pub const MANY_TURN_MAX_POINTS: usize = 8000;
+/// 地上軌跡の点の間に地球が自転する角の上限 [deg]。軌道の点の間隔がこれより長い所は、地上軌跡だけ点を足す（間隔が半回転に近づくと、
+/// 日付変更線をまたぐ向きを読めない）。
+pub const TRACK_SPIN_DEG: f64 = 45.0;
 /// 天体の位置の列の点の数の下限（公転 1 周あたりの点の数で増やす）。
 pub const BODY_PATH_POINTS: usize = 120;
 /// 天体の位置の列の、公転 1 周あたりの点の数。
@@ -97,12 +102,24 @@ pub struct LegView {
     pub radius_m: Extent,
     /// 同じ期間での、地球の中心までの距離の範囲 [m]（地球からの距離を測る軌道だけ。[`measures_range_from_earth`]）
     pub earth_distance_m: Option<Extent>,
-    /// 地上軌跡（地球・月のまわりだけ。ほかは `None`）。時刻は `path.t_s` と同じ
+    /// 地上軌跡（地球・月のまわりだけ。ほかは `None`）。`path.t_s` の時刻をすべて含み、間隔が長い所は点を足す（[`TRACK_SPIN_DEG`]）。
+    /// `path` と同じ添字で引くときは [`LegView::track_at_samples`]
     pub ground_track: Option<Vec<GroundTrackPoint>>,
     /// 取った期間の中の蝕の区間（影を作る天体ごと、時刻の順）
     pub eclipses: Vec<EclipseWindow>,
     /// 日心の軌道で、地球の中心が太陽に隠れて見えない区間（元期からの秒。ほかの中心天体では `None`）
     pub earth_hidden: Option<Vec<std::ops::Range<f64>>>,
+}
+
+impl LegView {
+    /// 地上軌跡の点のうち、軌道の点（`path.t_s`）と同じ時刻のもの（`path` と同じ添字の並び。地上軌跡が無ければ空）。
+    pub fn track_at_samples(&self) -> impl Iterator<Item = &GroundTrackPoint> {
+        let mut samples = self.path.t_s.iter().peekable();
+        self.ground_track
+            .iter()
+            .flatten()
+            .filter(move |p| samples.next_if(|t| **t == p.t_s).is_some())
+    }
 }
 
 /// 軌道 `orbit` の表示用のサンプルを作る（軌道の伝播は 1 回の表 [`Trajectory::track`] で、位置・蝕とも同じ表から取る）。
@@ -138,7 +155,9 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
     });
     let ground_track = match central {
         CentralBody::Earth | CentralBody::Moon => {
-            Some(ground_track_of(central, orbit.epoch(), &t_s, &r_m)?)
+            let times = track_times(&t_s);
+            let at: Vec<Vec3> = times.iter().map(|&t| position(t)).collect();
+            Some(ground_track_of(central, orbit.epoch(), &times, &at)?)
         }
         _ => None,
     };
@@ -173,6 +192,21 @@ pub fn leg_view(orbit: &Trajectory) -> Result<LegView, AnalysisError> {
         eclipses,
         earth_hidden,
     })
+}
+
+/// 地上軌跡の時刻: 軌道の点の時刻 `t_s` に、間隔が地球の自転で [`TRACK_SPIN_DEG`] を超える所の等分の点を足す
+/// （月の自転は地球よりずっと遅いので、月のまわりでも同じ上限で足りる）。
+fn track_times(t_s: &[f64]) -> Vec<f64> {
+    let limit = TRACK_SPIN_DEG.to_radians() / OMEGA_EARTH;
+    let mut out = Vec::with_capacity(t_s.len());
+    out.extend(t_s.first());
+    for w in t_s.windows(2) {
+        let gap = w[1] - w[0];
+        let parts = (gap / limit).ceil().max(1.0);
+        out.extend((1..parts as usize).map(|k| w[0] + gap * k as f64 / parts));
+        out.push(w[1]);
+    }
+    out
 }
 
 /// 日心の軌道から見て、地球の中心が太陽に隠れる区間。描く点 `drawn_s` は数に上限があり、地球の動きも見ないので、走査の刻みは別に決める:

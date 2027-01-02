@@ -438,6 +438,45 @@ fn revolutions_start_every_period() {
     assert_eq!(one(&many_revolutions(0.7, 0.5)), [0.0]);
 }
 
+/// 静止軌道より高い円軌道（周期 8 日、点の間隔は 6° ごとの 3.2 時間）: 地上軌跡は地球の自転 45° ごとに点を足し、軌道の点と
+/// 同じ時刻の点は元の並びのまま引ける。経度は毎日ほぼ 1 回転（360° − 45° = 315°）西へ進む。
+#[test]
+fn the_ground_track_of_a_slow_orbit_has_extra_points() {
+    let day = 86_400.0;
+    let mu = CentralBody::Earth.gm();
+    let radius = (mu * (8.0 * day / std::f64::consts::TAU).powi(2)).cbrt();
+    let orbit = Trajectory::State(StateSpec {
+        forces: sat_astro::force::ForceConfig::gravity_only(
+            sat_astro::force::GravityModel::PointMass,
+        ),
+        ..StateSpec::with_defaults(
+            epoch(),
+            CentralBody::Earth,
+            OrbitState {
+                r_eci: Vec3::new(radius, 0.0, 0.0),
+                v_eci: Vec3::new(0.0, (mu / radius).sqrt(), 0.0),
+            },
+            400.0 * day,
+            None,
+        )
+    });
+    let v = leg_view(&orbit).expect("view");
+    let track = v.ground_track.as_ref().expect("earth orbit");
+    let limit = TRACK_SPIN_DEG / 360.0 * 86_164.1;
+    let widest = |t: &[f64]| t.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
+    assert!(widest(&v.path.t_s) > limit);
+    let times: Vec<f64> = track.iter().map(|p| p.t_s).collect();
+    assert!(widest(&times) <= limit * (1.0 + 1e-6));
+    let same: Vec<f64> = v.track_at_samples().map(|p| p.t_s).collect();
+    assert_eq!(same, v.path.t_s);
+    // 日付変更線をまたぐ回数: 400 日で 400 × (366.24 / 365.24 − 1 / 8) = 351.1 回転
+    let crossings = split_at_date_line(track).len() - 1;
+    assert!((350..=352).contains(&crossings), "{crossings}");
+    // 低い軌道には足さない
+    let low = leg_view(&leo(550e3, 51.6)).expect("view");
+    assert_eq!(low.ground_track.expect("track").len(), low.path.t_s.len());
+}
+
 /// 谷が始めの刻みと終わりの刻みの中にあっても取る。`−cos(t − 0.03)` の谷は `t = 0.03` と `t = 0.03 + 2π` で、
 /// どちらの端の値も隣の値より低い。
 #[test]

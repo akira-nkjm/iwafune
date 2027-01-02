@@ -1004,3 +1004,4 @@ kind の役割（kind）: `obc` `pcdu` `battery` `solar_panel` `reaction_wheel` 
 | 2026-12-31 | 軌道の 3D の図に、ビューキューブの代わりに座標系の軸を出す（#947）。`kit/scene3d/AxisGizmo.tsx` が描き、名前は `orbit-viewer/axis-ends.ts` が決める（慣性系、回転座標系、日心）。配置のページはビューキューブのまま | キューブの面の名前（PX、MY）は機体の面で、軌道の図では意味がなかった |
 | 2026-12-31 | `GET /orbit/view` が、各周回の始めの時刻（`path.revolution_starts_s`。`orbit/view/sampling.rs::Scan` が積算した向きの変わりから）と、サンプルごとの高度（`readouts.altitude`）を返す。軌道ビューアはそれを表示し、1 周ごとに時刻を送る（`orbit-viewer/revolutions.ts`）（#948） | Web は物理を計算しないので、何周目かを示すことも、1 周ずつ送ることもできなかった |
 | 2026-12-31 | 軌道ビューアで、時刻のまわりの選んだ期間だけを濃く、残りを淡く描く（#939）。`orbit-viewer/drawn-span.ts`（選択肢、範囲、蝕の切り出し）と `use-windowed-layers.ts`（縮尺のために期間の全体の層を保ち、切り出した層を重ねる）。`TimeBands.tsx` がスライダーの下に範囲と蝕を示す | 何周もする軌道は軌跡が重なって描かれ、ある時期の形を読めなかった |
+| 2026-12-31 | `GET /orbit/view` の地上軌跡に、軌道の点の間隔が長い所だけ自前の点を足す（#942）。点の間の地球の自転は `sat_analysis::orbit::view::TRACK_SPIN_DEG` までにし、軌道と同じ添字の点は `LegView::track_at_samples` で引く | 点の間隔が半日になると、その間に地球が半回転するので、日付変更線を逆向きにまたぐ線になった |
