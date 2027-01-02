@@ -139,7 +139,7 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
              sensors it carries to the angle at each time. Interference and cone clearance sweep the same range \
              and report parts that overlap, or enter a sensor, antenna or plume cone, at some angle (each joint alone, and the joints a pair depends on moved together; \
              a contact that exists only between two samples can be missed by the step limit the result states). Thermal \
-             internal view factors, enclosure radiation, conduction and the placement in the 3-D view use the \
+             internal view factors follow the angle too, while enclosure radiation (the box model), conduction and the placement in the 3-D view use the \
              written pose (the Layout page can show other angles without changing the design), and RCS unloading keeps a tracking joint at the written pose. \
              The geometry export applies the angle of a `fixed` joint and keeps a tracking joint at the written pose. \
              The power and heat of the drive are those of the part's state `driving` in each mode",

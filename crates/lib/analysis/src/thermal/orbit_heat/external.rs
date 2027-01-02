@@ -11,7 +11,7 @@ use crate::spec::{
 use crate::structure::external_geometry::{LitSurfaces, ShadowLoss, ShadowingReport};
 use crate::thermal::environment::ResolvedEnvironment;
 use crate::thermal::joints::JointPose;
-use crate::thermal::network::Compiled;
+use crate::thermal::network::{Compiled, RadiativeLinks};
 use sat_astro::math::Vec3;
 use sat_astro::orbit::semi_major_axis_from_altitude;
 use sat_astro::timeline::{TimelineSample, TimelineSpec, time_mean};
@@ -20,12 +20,12 @@ use std::borrow::Cow;
 use std::rc::Rc;
 
 impl ExternalHeat {
-    /// この入熱と同じ姿勢の係数で宇宙へ放射する網（定常解を解くのに使う。係数が書かれた姿勢のままなら元の網）。
+    /// この入熱と同じ姿勢の係数で、宇宙へと節点間で放射する網（定常解を解くのに使う。係数が書かれた姿勢のままなら元の網）。
     pub(crate) fn network<'a>(&self, net: &'a Compiled) -> Cow<'a, Compiled> {
-        match &self.space {
-            Some(space) => Cow::Owned(net.with_space(space.clone())),
-            None => Cow::Borrowed(net),
+        if self.space.is_none() && self.links.is_none() {
+            return Cow::Borrowed(net);
         }
+        Cow::Owned(net.with_radiation(self.space.clone(), self.links.clone()))
     }
 }
 
@@ -34,6 +34,8 @@ pub(crate) struct ExternalHeat {
     pub q: Vec<f64>,
     /// 宇宙への放射の係数 [W/K⁴] の、入熱と同じサンプルでの平均（関節の姿勢で覆いが変わるとき。書かれた姿勢のままなら `None` で `Compiled::space`）
     pub space: Option<Vec<f64>>,
+    /// 節点間の放射の係数の、同じサンプルでの平均（内部の部品が関節で動くとき。書かれた姿勢のままなら `None` で `Compiled::rad`）
+    pub links: Option<RadiativeLinks>,
     pub shadowing: Option<ShadowingReport>,
 }
 
@@ -163,8 +165,12 @@ pub(crate) fn mean_heat(
     let env = env.resolve(spec.orbit().central())?;
     let (t, geo) = timeline_geometry(spec)?;
     let ranges = orbit_ranges(&t, spec.orbit().cycle());
+    let mut links = Vec::with_capacity(geo.len());
     let (per_sample, spaces): (Vec<Vec<f64>>, Vec<Option<Vec<f64>>>) = joint_samples(net, &geo)
-        .map(|(g, poses)| absorbed_posed(net, &env, g, &poses))
+        .map(|(g, poses)| {
+            links.push(net.links_at(&poses));
+            absorbed_posed(net, &env, g, &poses)
+        })
         .unzip();
     let average = |at: &dyn Fn(usize, usize) -> f64| -> Vec<f64> {
         (0..net.len())
@@ -185,6 +191,7 @@ pub(crate) fn mean_heat(
     Ok(ExternalHeat {
         q,
         space,
+        links: net.mean_links(&links, mean),
         shadowing: shadowing_report(net, &env, &geo, &mean),
     })
 }
@@ -224,10 +231,12 @@ pub(crate) fn exposure_heat(
                 solar_flux_w_m2: flux,
                 r_m: r,
             };
-            let (q, space) = absorbed_posed(net, &env, &g, &net.motion.at(g.t_s, g.sun_dir, &[]));
+            let poses = net.motion.at(g.t_s, g.sun_dir, &[]);
+            let (q, space) = absorbed_posed(net, &env, &g, &poses);
             Ok(ExternalHeat {
                 q,
                 space,
+                links: net.links_at(&poses).map(|l| l.to_vec()),
                 shadowing: shadowing_report(net, &env, &[g], &|v| {
                     v.first().copied().unwrap_or(0.0)
                 }),

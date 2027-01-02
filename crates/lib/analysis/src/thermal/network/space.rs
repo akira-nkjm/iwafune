@@ -2,11 +2,14 @@
 //! 開いている割合は関節の姿勢で変わる（動かした箱で覆い・向き合いを調べ直した評価器から読む。`Motion::shading`）。
 //! 書かれた姿勢の係数は `Compiled::space`、姿勢ごとの係数は [`Compiled::space_at`]。
 
-use super::{Compiled, Surface};
+use super::{Compiled, RadiativeLinks, Surface};
 use crate::structure::external_geometry::LitSurfaces;
 use crate::thermal::joints::JointPose;
 use sat_astro::constants::SIGMA_SB;
 use std::rc::Rc;
+
+/// ある姿勢の放射の係数（節点ごとの宇宙への係数、節点間の係数）。
+pub(crate) type Radiation<'a> = (&'a [f64], &'a [(usize, usize, f64)]);
 
 impl Surface {
     /// 評価器 `l`（書かれた姿勢か、関節の姿勢へ動かしたもの）での、面が環境に開いている割合。
@@ -51,16 +54,27 @@ impl Compiled {
         self.pose_shading(poses).map(|l| self.space_in(&l))
     }
 
-    /// 宇宙への放射の係数を `space` に置き換えた網（定常解析が、サンプルで平均した係数で解くのに使う）。
-    pub(crate) fn with_space(&self, space: Vec<f64>) -> Self {
-        Self {
-            space,
-            ..self.clone()
-        }
+    /// 放射の係数を `space`（宇宙へ）・`rad`（節点間）に置き換えた網（定常解析が、サンプルで平均した係数で解くのに使う）。
+    /// `None` は書かれた姿勢の係数のまま。
+    pub(crate) fn with_radiation(
+        &self,
+        space: Option<Vec<f64>>,
+        rad: Option<RadiativeLinks>,
+    ) -> Self {
+        let mut net = self.clone();
+        net.space = space.unwrap_or(net.space);
+        net.rad = rad.unwrap_or(net.rad);
+        net
     }
 
-    /// 節点ごとの正味の熱流入 [W]（宇宙への放射の係数 `space` を指定する版。[`Compiled::net_heat`]）。
-    pub fn net_heat_with(&self, space: &[f64], t: &[f64], q: &[f64], space_k: f64) -> Vec<f64> {
+    /// 節点ごとの正味の熱流入 [W]（宇宙への放射の係数と節点間の放射の係数を指定する版。[`Compiled::net_heat`]）。
+    pub fn net_heat_with(
+        &self,
+        (space, rad): Radiation<'_>,
+        t: &[f64],
+        q: &[f64],
+        space_k: f64,
+    ) -> Vec<f64> {
         let t_space4 = space_k.powi(4);
         let mut f: Vec<f64> = (0..self.len())
             .map(|i| q[i] - space[i] * (t[i].powi(4) - t_space4))
@@ -70,7 +84,7 @@ impl Compiled {
             f[i] += flow;
             f[j] -= flow;
         }
-        for &(i, j, sr) in &self.rad {
+        for &(i, j, sr) in rad {
             let flow = sr * (t[j].powi(4) - t[i].powi(4));
             f[i] += flow;
             f[j] -= flow;
@@ -78,9 +92,15 @@ impl Compiled {
         f
     }
 
-    /// 温度の時間微分 [K/s]（宇宙への放射の係数 `space` を指定する版。[`Compiled::derivative`]）。
-    pub fn derivative_with(&self, space: &[f64], t: &[f64], q: &[f64], space_k: f64) -> Vec<f64> {
-        let f = self.net_heat_with(space, t, q, space_k);
+    /// 温度の時間微分 [K/s]（放射の係数を指定する版）。
+    pub fn derivative_with(
+        &self,
+        radiation: Radiation<'_>,
+        t: &[f64],
+        q: &[f64],
+        space_k: f64,
+    ) -> Vec<f64> {
+        let f = self.net_heat_with(radiation, t, q, space_k);
         (0..self.len())
             .map(|i| match self.fixed[i] {
                 Some(_) => 0.0,
