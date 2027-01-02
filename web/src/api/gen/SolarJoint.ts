@@ -13,7 +13,11 @@ export type SolarJoint = {
  */
 id: string, 
 /**
- * 回転軸（機体座標。長さは問わない）
+ * 取付の連鎖で最も近い親の関節の ID（[`SolarArray::joints`] で子より前に置く）。省略は機体に直接付く
+ */
+parent?: string, 
+/**
+ * 回転軸（機体座標、どの関節も角度 0 の姿勢。長さは問わない）
  */
 axis: Vec3, law: SolarJointLaw, 
 /**
@@ -25,10 +29,10 @@ range?: SolarJointRange | null,
  */
 max_rate?: number, 
 /**
- * この関節で動くパネル（`SolarArray::panels` の ID）
+ * この関節を最も近い関節とするパネル（`SolarArray::panels` の ID）
  */
 panels: Array<string>, 
 /**
- * この関節で動く影の幾何。箱の情報がない入力では省略
+ * この関節で動く影の幾何。箱の情報がない入力では省略（連鎖した関節では、どれも書くか、どれも省く）
  */
 motion?: SolarJointMotion, };

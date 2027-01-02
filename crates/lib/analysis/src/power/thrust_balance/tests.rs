@@ -155,6 +155,7 @@ fn a_fixed_joint_that_turns_the_panel_edge_on_removes_the_generation() {
     let mut balance = input(Some("BASE"));
     balance.array.joints.push(SolarJoint {
         id: "DRIVE".to_owned(),
+        parent: None,
         axis: Vec3::X,
         law: SolarJointLaw::Fixed {
             angle: Qty::from_raw(std::f64::consts::FRAC_PI_2),

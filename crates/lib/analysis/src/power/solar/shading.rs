@@ -72,15 +72,21 @@ impl<'a> SolarShading<'a> {
             .iter()
             .map(|p| (p.id.as_str(), p.normal))
             .collect();
+        let mut motions = vec![None; self.array.joints.len()];
         for (&i, &angle) in self.moving.iter().zip(angles) {
-            if angle == 0.0 {
-                continue;
-            }
             let joint = &self.array.joints[i];
             let Some(motion) = &joint.motion else {
                 continue;
             };
-            let moved = RigidMotion::about(joint.axis, angle, motion.pivot);
+            // 親は子より前にあり、影の幾何も持つ（`SolarArray::validate_joints`）
+            let parent = self.array.parent_of(i).and_then(|p| motions[p]);
+            let own = (angle != 0.0).then(|| RigidMotion::about(joint.axis, angle, motion.pivot));
+            let moved = match (own, parent) {
+                (Some(own), Some(parent)) => own.under(parent),
+                (Some(only), None) | (None, Some(only)) => only,
+                (None, None) => continue,
+            };
+            motions[i] = Some(moved);
             let q = moved.rotation;
             for b in input
                 .boxes

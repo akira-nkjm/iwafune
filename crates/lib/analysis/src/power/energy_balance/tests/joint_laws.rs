@@ -23,6 +23,7 @@ fn driven(cases: Vec<EnergyBalanceCase>) -> EnergyBalanceInput {
     let mut i = with_loads(input(vec![side], cases));
     i.array.joints.push(SolarJoint {
         id: "DRIVE".to_owned(),
+        parent: None,
         axis: Vec3::X,
         law: SolarJointLaw::SunTracking { track: Vec3::Y },
         range: Some(SolarJointRange {

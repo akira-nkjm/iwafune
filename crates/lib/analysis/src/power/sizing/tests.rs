@@ -346,6 +346,7 @@ fn a_mode_joint_law_changes_the_required_area() {
     i.array = sap(1.0, Vec3::Y);
     i.array.joints.push(SolarJoint {
         id: "DRIVE".into(),
+        parent: None,
         axis: Vec3::X,
         law: SolarJointLaw::SunTracking { track: Vec3::Y },
         range: None,

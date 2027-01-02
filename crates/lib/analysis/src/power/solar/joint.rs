@@ -3,13 +3,14 @@
 //!
 //! 角度の則（太陽追尾・固定）は [`crate::joint`] が持ち、熱・センサの視野と共有する。
 //!
-//! 面や箱を動かす関節は 1 つです（連鎖に複数あれば射影が不足入力にします）。影の姿勢にも同じ角度を使います。
+//! 取付の連鎖に関節が複数あるとき（2 軸の追尾）は、[`SolarJoint::parent`] で親をたどり、親の姿勢で子の軸・支点・向ける方向を動かしながら
+//! 合成します（`crate::joint::JointChain` と同じ規則）。影の姿勢にも同じ角度を使います。
 
 use super::{SolarArray, SolarPanel};
 use crate::joint::{JointDrive, JointLaws, SolarJointLaw, SolarJointRange, check_law_ids};
 use crate::spec::{AnalysisError, Check, Verdict};
-use sat_astro::math::Vec3;
 use sat_astro::math::joint::{rotate_about, wrap_half_turn};
+use sat_astro::math::{Quat, Vec3};
 use sat_units::typed::{Angle, AngularVelocity, Qty};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -21,7 +22,11 @@ use std::collections::BTreeSet;
 pub struct SolarJoint {
     /// 関節を持つ部品の ID（出力の内訳に使う）
     pub id: String,
-    /// 回転軸（機体座標。長さは問わない）
+    /// 取付の連鎖で最も近い親の関節の ID（[`SolarArray::joints`] で子より前に置く）。省略は機体に直接付く
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub parent: Option<String>,
+    /// 回転軸（機体座標、どの関節も角度 0 の姿勢。長さは問わない）
     pub axis: Vec3,
     pub law: SolarJointLaw,
     /// 動ける範囲。省略は制限なし
@@ -31,9 +36,9 @@ pub struct SolarJoint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub max_rate: Option<Qty<AngularVelocity>>,
-    /// この関節で動くパネル（`SolarArray::panels` の ID）
+    /// この関節を最も近い関節とするパネル（`SolarArray::panels` の ID）
     pub panels: Vec<String>,
-    /// この関節で動く影の幾何。箱の情報がない入力では省略
+    /// この関節で動く影の幾何。箱の情報がない入力では省略（連鎖した関節では、どれも書くか、どれも省く）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub motion: Option<SolarJointMotion>,
@@ -62,7 +67,7 @@ impl SolarJoint {
 pub struct SolarJointMotion {
     /// 関節を持つ部品の原点（機体座標）[m]
     pub pivot: Vec3,
-    /// この関節で動く箱（関節を持つ部品自身と、取り付けた部品）
+    /// この関節を最も近い関節とする箱（関節を持つ部品自身と、取り付けた部品）
     pub boxes: Vec<String>,
 }
 
@@ -170,11 +175,23 @@ impl SolarArray {
     /// 時系列の次のサンプル（時刻 `t_s` [s]）へ進める（機体座標の太陽方向 `sun_dir_body`。長さは問わない）。
     pub fn advance_joints(&self, state: &mut JointState, t_s: f64, sun_dir_body: Vec3) {
         let dt = state.t_s.replace(t_s).map(|last| t_s - last);
+        // 親の関節の向き（親は子より前にある）。子の軸と向ける方向は書かれた姿勢の値なので、太陽方向を親の動く前の座標へ戻す
+        let mut turned: Vec<Quat> = Vec::with_capacity(self.joints.len());
         for (i, (joint, law)) in self.joints.iter().zip(&state.laws).enumerate() {
-            let step = law.step(&joint.drive(), sun_dir_body, state.angles[i], dt);
+            let parent = self.parent_of(i).map(|p| turned[p]);
+            let sun = parent.map_or(sun_dir_body, |q| q.rotate_inverse(sun_dir_body));
+            let step = law.step(&joint.drive(), sun, state.angles[i], dt);
             state.angles[i] = step.angle;
             state.lags[i] = step.lag;
+            let own = Quat::from_axis_angle(joint.axis, step.angle);
+            turned.push(parent.map_or(own, |q| q.mul(own).normalized()));
         }
+    }
+
+    /// 関節 `i` の親の番号（無ければ `None`）。
+    pub(super) fn parent_of(&self, i: usize) -> Option<usize> {
+        let parent = self.joints[i].parent.as_ref()?;
+        self.joints[..i].iter().position(|j| j.id == *parent)
     }
 
     /// 関節の今の角度でのパネルごとの法線（機体座標。長さは入力のまま）。関節の無いパネルは入力の法線。
@@ -186,21 +203,40 @@ impl SolarArray {
     }
 
     fn moved_normal(&self, panel: &SolarPanel, state: &JointState) -> Vec3 {
-        self.joints
+        let mut normal = panel.normal;
+        let mut joint = self
+            .joints
             .iter()
-            .zip(&state.angles)
-            .find(|(j, _)| j.panels.contains(&panel.id))
-            .map_or(panel.normal, |(j, &angle)| {
-                rotate_about(j.axis, angle, panel.normal)
-            })
+            .position(|j| j.panels.contains(&panel.id));
+        // 軸は書かれた姿勢の値なので、部品に近い関節から順に回す
+        while let Some(i) = joint {
+            normal = rotate_about(self.joints[i].axis, state.angles[i], normal);
+            joint = self.parent_of(i);
+        }
+        normal
     }
 
-    /// 関節の入力の検査（軸・向ける方向・範囲・一定の角度、動かすパネルが入力にあること、関節の ID・パネル・箱が重ならないこと）。
+    /// 関節の入力の検査（軸・向ける方向・範囲・一定の角度、動かすパネルが入力にあること、関節の ID・パネル・箱が重ならないこと、
+    /// 親の関節が子より前にあり、影の幾何が連鎖でそろっていること）。
     pub(super) fn validate_joints(&self) -> Result<(), AnalysisError> {
         let mut ids = BTreeSet::new();
         let mut moved = BTreeSet::new();
         let mut moved_boxes = BTreeSet::new();
-        for j in &self.joints {
+        for (i, j) in self.joints.iter().enumerate() {
+            if let Some(parent) = &j.parent {
+                let Some(p) = self.parent_of(i) else {
+                    return Err(AnalysisError::InvalidInput(format!(
+                        "Solar joint {} has the parent {parent}, which is not listed before it",
+                        j.id
+                    )));
+                };
+                if self.joints[p].motion.is_some() != j.motion.is_some() {
+                    return Err(AnalysisError::InvalidInput(format!(
+                        "Solar joints {parent} and {} are chained: give the shadow motion for both or for neither",
+                        j.id
+                    )));
+                }
+            }
             j.law.validate(&j.drive(), "Solar", &j.id)?;
             if !ids.insert(j.id.as_str()) {
                 return Err(AnalysisError::InvalidInput(format!(
@@ -224,7 +260,7 @@ impl SolarArray {
                 }
                 if !moved.insert(id.as_str()) {
                     return Err(AnalysisError::InvalidInput(format!(
-                        "Solar panel {id} is moved by more than one joint"
+                        "Solar panel {id} is listed by more than one joint"
                     )));
                 }
             }

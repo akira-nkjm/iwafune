@@ -420,6 +420,7 @@ fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
     let mut moved = input(vec![side], vec![constant("c", 5.0)]);
     moved.array.joints.push(SolarJoint {
         id: "DRIVE".to_owned(),
+        parent: None,
         axis: Vec3::X,
         law: SolarJointLaw::SunTracking { track: Vec3::Y },
         range: None,
