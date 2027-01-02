@@ -20,13 +20,12 @@ import { FitChoice, FrameChoices, type ShownItem, ShownMenu } from "./ViewerChoi
 import { Drawing, type ShownOptions } from "./ViewerDrawing";
 import { ViewerLegend, ViewerReadout } from "./ViewerInfo";
 import {
-  currentPhase,
+  carryShown,
   earthViews,
   eclipseAt,
-  frameOfPhase,
   isHeliocentric,
   phaseTitle,
-  reconcilePhases,
+  shownPhase,
   spanOf,
   togglePhase,
   viewableIndices,
@@ -73,18 +72,6 @@ function initialChoice(
   );
 }
 
-/** 選んだ区間から決まる、描くフレーム・そのフレームの描く区間・時刻を動かす区間 */
-function shownPhase(
-  view: OrbitView,
-  frames: readonly OrbitViewFrame[],
-  enabled: readonly number[],
-  selected: number | null,
-) {
-  const frame = frameOfPhase(view, frames, selected);
-  const drawn = enabled.filter((i) => frame?.phases.includes(i));
-  return { frame, drawn, current: currentPhase(drawn, selected) };
-}
-
 /** 初めの状態（テストが描画を確かめるために指定する。省略すると、描ける区間をすべて描き、3D の時刻 0 から） */
 export interface ViewerInitial {
   enabled?: number[];
@@ -124,16 +111,6 @@ export function FrameViewer({
     () => initial?.enabled ?? frames.flatMap((f) => viewableIndices(view, f)),
   );
   const [selected, setSelected] = useState<number | null>(initial?.selected ?? null);
-  // 再取得で区間の並びが変わったら、添字ではなく区間の ID で描く区間と時刻を動かす区間を引き継ぐ
-  const [seen, setSeen] = useState({ view, frames });
-  if (seen.view.phases !== view.phases) {
-    const before = shownPhase(seen.view, seen.frames, enabled, selected).current;
-    const viewable = frames.flatMap((f) => viewableIndices(view, f));
-    const next = reconcilePhases(seen.view.phases, view.phases, enabled, before, viewable);
-    setSeen({ view, frames });
-    setEnabled(next.enabled);
-    setSelected(next.selected);
-  }
   // 描く区間の並びは、時刻が進んでも同じ配列のまま渡す（図の線を作り直さないように）
   const { frame, drawn, current } = useMemo(
     () => shownPhase(view, frames, enabled, selected),
@@ -199,6 +176,21 @@ export function FrameViewer({
     revolution,
   });
   const { setPlaying, setRate } = play;
+  /** 時刻を先頭に戻して止め、速さをその区間の初めの値に戻す */
+  const restart = useCallback(() => {
+    setTime(0);
+    setPlaying(false);
+    setRate(null);
+  }, [setPlaying, setRate]);
+  // 再取得で区間の並びが変わったら、添字ではなく区間の ID で描く区間と時刻を動かす区間を引き継ぐ
+  const [seen, setSeen] = useState({ view, frames });
+  if (seen.view.phases !== view.phases) {
+    const next = carryShown(seen, { view, frames }, enabled, selected);
+    setSeen({ view, frames });
+    setEnabled(next.enabled);
+    setSelected(next.selected);
+    if (next.changed) restart();
+  }
   const readoutT = useSampled(t, READOUT_MS, play.playing);
 
   // 幅が狭いときの左の欄（幅があるときは、いつも出ている）
@@ -214,18 +206,14 @@ export function FrameViewer({
     opener.current?.focus();
   };
 
-  /** 時刻を動かす区間が変わったら、時刻を先頭に戻して止め、速さをその区間の初めの値に戻す */
+  /** 描く区間と選ぶ区間を替える。時刻を動かす区間が変わったら、時刻の操作を初めに戻す */
   const changePhase = useCallback(
     (next: number[], pick: number | null, before: number | null) => {
       setEnabled(next);
       setSelected(pick);
-      if (shownPhase(view, frames, next, pick).current !== before) {
-        setTime(0);
-        setPlaying(false);
-        setRate(null);
-      }
+      if (shownPhase(view, frames, next, pick).current !== before) restart();
     },
-    [view, frames, setPlaying, setRate],
+    [view, frames, restart],
   );
   const toggle = (i: number) => {
     const next = togglePhase(enabled, i, [i]);
