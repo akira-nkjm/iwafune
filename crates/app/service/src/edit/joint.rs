@@ -1,5 +1,5 @@
-//! 部品の関節 → `SetJoint`、形態かモードの則の上書き → `SetJointOverride`。打った軸・則・向ける方向・角度・範囲（`fune part joint`・
-//! `POST /ops/from_command` の `part_joint`）を読む。軸と方向はベクトル、角度は量、範囲は属性の範囲の値と同じ書き方
+//! 部品の関節 → `SetJoint`、形態かモードの則の上書き → `SetJointOverride`。打った軸・則・向ける方向・角度・範囲・角速度の上限（`fune part joint`・
+//! `POST /ops/from_command` の `part_joint`）を読む。軸と方向はベクトル、角度と角速度の上限は量、範囲は属性の範囲の値と同じ書き方
 //! （`"-180 .. 180 deg"`）で、読み方は `super::text`・`fune_model::value`。どちらも丸ごと置き換える（`--rm` で外す）。
 //! 値の誤り（単位・零の軸・範囲の順など）は適用後の検査が拒む。
 
@@ -15,7 +15,7 @@ pub fn joint_op(t: &JointText) -> Result<Op> {
     let part = t.part.trim().to_owned();
     let site = override_site(t)?;
     if t.remove {
-        let fields = [&t.axis, &t.law, &t.track, &t.angle, &t.range];
+        let fields = [&t.axis, &t.law, &t.track, &t.angle, &t.range, &t.max_rate];
         if fields.iter().any(|f| given(f).is_some()) {
             return Err(invalid(
                 "Give either the joint fields or --rm (remove the joint), not both",
@@ -31,9 +31,12 @@ pub fn joint_op(t: &JointText) -> Result<Op> {
         });
     }
     if let Some(site) = site {
-        if given(&t.axis).or(given(&t.range)).is_some() {
+        if [&t.axis, &t.range, &t.max_rate]
+            .iter()
+            .any(|f| given(f).is_some())
+        {
             return Err(invalid(
-                "An override changes only the law (--law, --track, --angle). The axis and the range are those of the part: change them without --configuration and --mode",
+                "An override changes only the law (--law, --track, --angle). The axis, the range and the drive rate limit are those of the part: change them without --configuration and --mode",
             ));
         }
         let joint = Some(JointOverride {
@@ -53,6 +56,7 @@ pub fn joint_op(t: &JointText) -> Result<Op> {
             track: given(&t.track).map(vector_from_text).transpose()?,
             angle: given(&t.angle).map(quantity_from_text).transpose()?,
             range: range(t)?,
+            max_rate: given(&t.max_rate).map(quantity_from_text).transpose()?,
         }),
     })
 }

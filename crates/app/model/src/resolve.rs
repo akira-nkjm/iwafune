@@ -232,6 +232,20 @@ pub struct JointSi {
     pub angle: Option<f64>,
     /// 動ける範囲
     pub range: JointTravel,
+    /// 駆動の角速度の上限
+    pub max_rate: JointRateLimit,
+}
+
+/// 関節の駆動の角速度の上限。書かれていないことと、書かれているのに読めないことを区別する。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum JointRateLimit {
+    /// 書かれていない（制限なし）
+    Unlimited,
+    /// 上限 [rad/s]
+    Limit(f64),
+    /// 書かれているのに読めない（角速度の単位でないか、正の有限の値でない）
+    Unreadable,
 }
 
 /// 関節の動ける範囲。書かれていないことと、書かれているのに読めないことを区別する。

@@ -349,6 +349,7 @@ fn a_mode_joint_law_changes_the_required_area() {
         axis: Vec3::X,
         law: SolarJointLaw::SunTracking { track: Vec3::Y },
         range: None,
+        max_rate: None,
         panels: vec!["SAP".into()],
         motion: None,
     });

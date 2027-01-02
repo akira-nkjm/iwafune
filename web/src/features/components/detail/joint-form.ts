@@ -1,6 +1,6 @@
 import type { CommandText, JointLaw, JointView } from "@/api/types";
 
-/** 関節の欄に打った文字列（軸・方向・角度・範囲は `fune part joint` に打つ書き方のまま。読むのは service の `joint_op`） */
+/** 関節の欄に打った文字列（軸・方向・角度・範囲・角速度の上限は `fune part joint` に打つ書き方のまま。読むのは service の `joint_op`） */
 export interface JointForm {
   axis: string;
   /** 則（`JointLaw` の綴り。空は未選択） */
@@ -8,6 +8,7 @@ export interface JointForm {
   track: string;
   angle: string;
   range: string;
+  maxRate: string;
 }
 
 /** 太陽に向ける則（`track` を使う）と一定の角度の則（`angle` を使う）。綴りが変われば型で気づく */
@@ -22,6 +23,7 @@ export function initialJointForm(joint: JointView | undefined): JointForm {
     track: joint?.track ?? "",
     angle: joint?.angle ?? "",
     range: joint?.range ?? "",
+    maxRate: joint?.max_rate ?? "",
   };
 }
 
@@ -31,11 +33,12 @@ export function sameJointForm(a: JointForm, b: JointForm): boolean {
     a.law === b.law &&
     a.track === b.track &&
     a.angle === b.angle &&
-    a.range === b.range
+    a.range === b.range &&
+    a.maxRate === b.maxRate
   );
 }
 
-/** 則によって使う欄（軸と範囲はどの則でも使う） */
+/** 則によって使う欄（軸・範囲・角速度の上限はどの則でも使う） */
 export function appliesTo(law: string): { track: boolean; angle: boolean } {
   return { track: law === TRACKING_LAW, angle: law === FIXED_LAW };
 }
@@ -55,6 +58,7 @@ export function jointCommand(part: string, form: JointForm): CommandText | null 
     track: uses.track ? form.track : null,
     angle: uses.angle ? form.angle : null,
     range: form.range,
+    max_rate: form.maxRate,
     remove: false,
   };
 }

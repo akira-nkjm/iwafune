@@ -99,6 +99,20 @@ fn changing_the_law_keeps_the_canonical_key_order() {
     assert_eq!(format_text(FILE, &fresh).unwrap(), fresh);
 }
 
+#[test]
+fn the_drive_rate_limit_is_the_last_key() {
+    let mut p = part();
+    p.joint = Some(Joint {
+        max_rate: Some(Quantity::new(0.5, "deg/s")),
+        ..tracking()
+    });
+    let fresh = new_part_text(&p);
+    let line = "unit = \"deg\" }\nmax_rate = { value = 0.5, unit = \"deg/s\" }\n";
+    assert!(fresh.replace("  ", " ").contains(line), "{fresh}");
+    assert_eq!(written(&new_part_text(&part()), p.joint.as_ref()), fresh);
+    assert_eq!(format_text(FILE, &fresh).unwrap(), fresh);
+}
+
 /// 形態とモードの則の上書き: 部品の `[joint]` と同じ行の形で、ファイルの最後の見出しの表に入り、`fune fmt` で変わらず、
 /// 読み直せて、外すと元のバイトに戻る。
 #[test]
