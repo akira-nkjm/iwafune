@@ -1,11 +1,12 @@
 //! `structure.cone_clearance` の判定文。円錐に入る部品は（担い手, 部品）ごとの警告で、承知済みは `ok`（理由つき）。
 //! 関節の可動範囲で入る部品も同じ規則（書かれた姿勢で警告になるものは、範囲でも警告）。**どれも違反にはしない。**
 
-use super::range_report::{ConeRangeObstruction, JointRangeObstruction};
+use super::range_report::{ConeRangeObstruction, JointCombinedObstruction, JointRangeObstruction};
 use super::{ConeKind, ConeReport};
 use crate::spec::{Check, Verdict, quantity_text};
 use crate::structure::acknowledged::note;
-use crate::structure::interference::checks::intervals_text;
+use crate::structure::interference::checks::{angles_text, intervals_text};
+use crate::structure::joint_pairs::JointPairCombination;
 use crate::structure::joint_range::{JointRangeSweep, UnsweptJoint};
 use sat_units::typed::{Angle, Length, Qty};
 
@@ -32,6 +33,7 @@ pub(super) fn checks(
         &[JointRangeSweep],
         &[UnsweptJoint],
     ),
+    combination: Option<&JointPairCombination>,
 ) -> Vec<Check> {
     let mut out = obstruction_list(
         cones,
@@ -41,6 +43,14 @@ pub(super) fn checks(
         (joint_obstructions, sweeps, unswept),
     );
     out.extend(sweep_checks(sweeps));
+    out.extend(combination.map(|c| {
+        Check::new(
+            "joint_clearance_combined",
+            "Cone clearance with the joints combined",
+            Verdict::Ok,
+            c.text("cone and box pairs"),
+        )
+    }));
     out.extend(unswept.iter().map(unswept_check));
     out
 }
@@ -152,13 +162,31 @@ fn range_text(r: &JointRangeObstruction) -> String {
     )
 }
 
-fn ranges_text(list: &[JointRangeObstruction]) -> String {
-    list.iter().map(range_text).collect::<Vec<_>>().join("; ")
+/// 関節を同時に動かした最悪の文。
+fn combined_text(c: &JointCombinedObstruction) -> String {
+    format!(
+        "joints moved together (nearest to the axis {} with {}, {} from the apex)",
+        quantity_text::<Angle>(c.worst_min_angle.value()),
+        angles_text(&c.angles),
+        quantity_text::<Length>(c.worst_min_distance.value())
+    )
+}
+
+fn ranges_text(o: &ConeRangeObstruction) -> String {
+    o.by_joint
+        .iter()
+        .map(range_text)
+        .chain(o.joints_combined.iter().map(combined_text))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// 範囲の限界の文（走査した関節の見落としの上限）。
-fn limit_text(sweeps: &[JointRangeSweep], ranges: &[JointRangeObstruction]) -> String {
-    ranges
+fn limit_text(sweeps: &[JointRangeSweep], o: &ConeRangeObstruction) -> String {
+    let combined = o.joints_combined.iter().map(|_| {
+        "the step of the joint combinations is in the check `joint_clearance_combined`".to_owned()
+    });
+    o.by_joint
         .iter()
         .filter_map(|r| sweeps.iter().find(|s| s.id == r.joint))
         .map(|s| {
@@ -169,6 +197,7 @@ fn limit_text(sweeps: &[JointRangeSweep], ranges: &[JointRangeObstruction]) -> S
                 quantity_text::<Length>(s.miss_margin.value())
             )
         })
+        .chain(combined)
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -191,8 +220,8 @@ fn obstruction_checks(
             .map_or_else(String::new, |r| {
                 format!(
                     ". Over the joint range it is inside the cone at {}; {}",
-                    ranges_text(&r.by_joint),
-                    limit_text(sweeps, &r.by_joint)
+                    ranges_text(r),
+                    limit_text(sweeps, r)
                 )
             });
         Check::new(
@@ -239,15 +268,15 @@ fn range_check(c: &ConeReport, o: &ConeRangeObstruction, sweeps: &[JointRangeSwe
             quantity_text::<Angle>(c.half_angle.value()),
             quantity_text::<Length>(c.range.value()),
             o.part,
-            ranges_text(&o.by_joint),
-            limit_text(sweeps, &o.by_joint)
+            ranges_text(o),
+            limit_text(sweeps, o)
         ),
     )
 }
 
-/// 走査した関節ごとの情報（複数なら、組み合わせを探していない注意を 1 つ足す）。
+/// 走査した関節ごとの情報。
 fn sweep_checks(sweeps: &[JointRangeSweep]) -> Vec<Check> {
-    let mut out: Vec<Check> = sweeps
+    sweeps
         .iter()
         .map(|s| {
             Check::new(
@@ -267,14 +296,5 @@ fn sweep_checks(sweeps: &[JointRangeSweep]) -> Vec<Check> {
                 ),
             )
         })
-        .collect();
-    if sweeps.len() > 1 {
-        out.push(Check::new(
-            "joint_clearance_combined",
-            "Joints swept one at a time",
-            Verdict::Ok,
-            "Each joint is swept alone with the other joints at the written pose; the combined extremes of several joints are not searched",
-        ));
-    }
-    out
+        .collect()
 }

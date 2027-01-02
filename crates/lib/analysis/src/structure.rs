@@ -19,6 +19,7 @@ pub mod cavity_views;
 pub mod cone_clearance;
 pub mod external_geometry;
 pub mod interference;
+pub mod joint_pairs;
 pub mod joint_range;
 pub mod launch_fit;
 pub mod mass_properties;

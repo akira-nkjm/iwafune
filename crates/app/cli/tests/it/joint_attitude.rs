@@ -138,4 +138,13 @@ fn two_joints_are_searched_together() {
         let message = note["message"].as_str().unwrap();
         assert!(message.contains("2 joints moved together"), "{message}");
     }
+    // 干渉と円錐の遮りも、2 つの関節で決まる組を同時に動かして判定する
+    for id in ["structure.interference", "structure.cone_clearance"] {
+        let result = analyze(&root, id);
+        assert!(
+            result["output"]["joint_combination"]["pairs"].is_u64(),
+            "{id}"
+        );
+        assert!(check(&result, "joint_clearance_combined").is_some(), "{id}");
+    }
 }

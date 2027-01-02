@@ -3,7 +3,7 @@
 //! 書かれた姿勢の結果（[`super::scan`]）はそのままで、それに加えて、関節ごとに、その関節が動かす箱（[`SweptJoint::moves`]）を
 //! 可動範囲の格子（[`super::super::joint_range`]。質量特性の走査と同じ格子）の各角度へ `RigidMotion` で動かし、動かない箱との組を
 //! 同じ規則（[`super::scan::judge`]。許容差・縁の接触）で判定する。関節 1 つずつ、ほかの関節は書かれた姿勢のまま
-//! （組み合わせた極値は探さない）。縁の接触は干渉として記録しないため、幾何の刻みの余裕だけでは
+//! （同時に動かす組み合わせは [`super::combined`]）。縁の接触は干渉として記録しないため、幾何の刻みの余裕だけでは
 //! サンプルの間の干渉を見つける保証にはならない。**どちらも同じ関節に動かされる組は、相対の位置が変わらないので走査しない**。
 //!
 //! 計算を減らす 2 段の枝刈り（どちらも、重ならないことが確実なときだけ飛ばすので、結果は変わらない）:
@@ -134,12 +134,7 @@ fn evaluate(
             .zip(placed)
             .map(|(b, p)| {
                 if joint.moves_part(&b.id) {
-                    let (position, orientation) = motion.pose(p.center, p.orientation);
-                    OrientedBox {
-                        center: position,
-                        orientation: orientation.normalized(),
-                        half_extent: p.half_extent,
-                    }
+                    p.moved(&motion)
                 } else {
                     *p
                 }

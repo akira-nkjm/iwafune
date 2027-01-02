@@ -29,6 +29,7 @@
 //! 幾何は [`cone`]（円錐と向きつきの箱の厳密な交差）。箱は干渉の確認と同じ `OrientedBox`・`InterferenceBox`。
 
 mod checks;
+mod combined;
 pub mod cone;
 mod mount;
 pub mod range_report;
@@ -40,6 +41,7 @@ use super::interference::{InterferenceBox, InterferenceSkipped, count, usable_bo
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
+use crate::structure::joint_pairs::{JointPairCombination, reach_of};
 use crate::structure::joint_range::{JointRangeSweep, SweptJoint, UnsweptJoint};
 use checks::checks;
 use cone::{Cone, contact};
@@ -222,6 +224,10 @@ pub struct ConeClearanceOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<JointRangeSweep>>"))]
     pub joint_sweeps: Vec<JointRangeSweep>,
+    /// 関節を同時に動かして判定した概要（走査した関節が 2 つ以上のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_combination: Option<JointPairCombination>,
     /// 値が不正で走査できなかった関節（その関節の可動範囲は確かめていない。書かれた姿勢の結果だけが残る。
     /// 走査を終えたかどうかは、終了コードや要約の文でなくこの欄で読む）
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -262,7 +268,10 @@ impl Analysis for ConeClearance {
         carriers.sort_by(|a, b| a.id.cmp(&b.id));
         let (cones, made, skipped_carriers) = judge_carriers(input, (&judged, &placed), range);
         let (swept, unswept_joints) = swept::sweep_joints(&made, &judged, &placed, &input.joints);
-        let joint_obstructions = merge(&cones, &judged, &swept, &input.acknowledged);
+        let (combined, summary) = combined::combine(&made, &judged, &placed, &input.joints);
+        let joint_combination = (swept.len() > 1).then_some(summary);
+        let ranges = (&swept[..], &combined[..]);
+        let joint_obstructions = merge(&cones, &judged, ranges, &input.acknowledged);
         let joint_sweeps: Vec<JointRangeSweep> = swept.into_iter().map(|j| j.sweep).collect();
         let checks = checks(
             &cones,
@@ -270,6 +279,7 @@ impl Analysis for ConeClearance {
             judged.len(),
             range,
             (&joint_obstructions, &joint_sweeps, &unswept_joints),
+            joint_combination.as_ref(),
         );
         Ok(ConeClearanceOutput {
             range,
@@ -289,6 +299,7 @@ impl Analysis for ConeClearance {
             skipped,
             joint_obstructions,
             joint_sweeps,
+            joint_combination,
             unswept_joints,
             checks,
         })
@@ -398,6 +409,23 @@ fn default_range(
         }
         if let Some(r) = reach.filter(|r| r.is_finite()) {
             include(joint.pivot, Vec3::new(r, r, r));
+        }
+    }
+    // 連鎖した関節で動く物は、内側の関節が動かした先からさらに外側の関節が動かす
+    let active: Vec<&SweptJoint> = joints
+        .iter()
+        .filter(|j| j.fixed_angle.is_none_or(|a| a.value() != 0.0))
+        .collect();
+    let bodies = boxes
+        .iter()
+        .map(|b| (b.id.as_str(), b.position, b.size.norm() / 2.0));
+    let marks = carriers
+        .iter()
+        .flat_map(|c| points(c).map(|p| (c.id.as_str(), p, 0.0)));
+    for (id, centre, radius) in bodies.chain(marks) {
+        let (c, r) = reach_of(&active, id, (centre, radius));
+        if r.is_finite() && active.iter().filter(|j| j.moves_part(id)).count() > 1 {
+            include(c, Vec3::new(r, r, r));
         }
     }
     if lo.x > hi.x {

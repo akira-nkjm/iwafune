@@ -361,3 +361,49 @@ fn a_mount_ancestor_is_swept_only_where_the_written_apex_is_outside_its_box() {
     assert!(to > 114.0 * DEG && to < 120.0 * DEG, "{to}");
     assert!(swept(None).joint_obstructions.is_empty());
 }
+
+/// 担い手 S（原点、軸 +x、半頂角 10°）は 0 から 30° 回り、視野の縁は 40° まで届く。点状の T は支点 (3, 3, 0) から 0.5 m で
+/// 書かれた姿勢は 49.4°、回ると中心の向き 45° から asin(0.5/4.243) = 6.8° 下の 38.2° まで来る。片方だけでは入らず
+/// （T が 49.4° なら 40° の外、S が動かなければ 38.2° は 10° の外）、両方が動くと入る。
+#[test]
+fn a_cone_and_a_part_that_both_turn_meet_only_together() {
+    let pivot = Vec3::new(3.0, 3.0, 0.0);
+    let joints = vec![
+        joint("S", Vec3::ZERO, [0.0, 30.0], &["S"]),
+        joint("T", pivot, [-180.0, 180.0], &["T"]),
+    ];
+    let scene = |joints| {
+        let mut i = input(vec![tiny("T", Vec3::new(3.0, 3.5, 0.0))], joints);
+        i.carriers = vec![sensor(10.0)];
+        ConeClearance::run(&i).unwrap()
+    };
+    let out = scene(joints.clone());
+    assert!(out.cones[0].obstructions.is_empty());
+    let hit = &out.joint_obstructions[0];
+    assert!(hit.by_joint.is_empty());
+    let c = hit.joints_combined.as_ref().unwrap();
+    // 最も近い姿勢は S が 30°、T が最も下: 残りの角は 8.2°（点の大きさと刻みの分の幅を見る）
+    assert!((c.worst_min_angle.value() / DEG - 8.2).abs() < 0.1);
+    assert!((c.angles[0].angle.value() - 30.0 * DEG).abs() < 1e-12);
+    let keys: Vec<&str> = out.checks.iter().map(|c| c.key.as_str()).collect();
+    assert!(keys.contains(&"obstruction:S:T") && keys.contains(&"joint_clearance_combined"));
+    assert_eq!(out.joint_combination.unwrap().pairs, 1);
+    for alone in joints {
+        assert!(scene(vec![alone]).joint_obstructions.is_empty());
+    }
+}
+
+/// 連鎖した関節の届く範囲も既定の上限に入る: 親は原点、子は (1, 0, 0)、箱は (0.5, 0, 0)。子が箱を (1.5, 0, 0) へ動かし、
+/// 親がそれを半径 1.5 m で回すので、上限は一辺 3 m の立方体の対角線以上。
+#[test]
+fn the_default_range_covers_a_chain_of_joints() {
+    let i = input(
+        vec![tiny("T", Vec3::new(0.5, 0.0, 0.0))],
+        vec![
+            joint("P", Vec3::ZERO, [-180.0, 180.0], &["P", "T"]),
+            joint("T", Vec3::X, [-180.0, 180.0], &["T"]),
+        ],
+    );
+    let out = ConeClearance::run(&i).unwrap();
+    assert!(out.range.value() >= 3.0 * 3.0_f64.sqrt() - 1e-9);
+}

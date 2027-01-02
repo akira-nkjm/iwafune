@@ -22,6 +22,7 @@
 //! 幾何は [`obb`]（向きつきの箱の分離軸の判定）。
 
 pub(crate) mod checks;
+mod combined;
 pub mod edge_contact;
 pub mod obb;
 pub mod range_report;
@@ -32,6 +33,7 @@ use super::acknowledged::Acknowledgement;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Check, System, ensure_non_negative,
 };
+use crate::structure::joint_pairs::JointPairCombination;
 use crate::structure::joint_range::{JointRangeSweep, SweptJoint};
 use checks::checks;
 use edge_contact::EdgeContact;
@@ -182,6 +184,10 @@ pub struct InterferenceOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<JointRangeSweep>>"))]
     pub joint_sweeps: Vec<JointRangeSweep>,
+    /// 関節を同時に動かして判定した概要（走査した関節が 2 つ以上のときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_combination: Option<JointPairCombination>,
     /// 判定（重なりは組ごとの警告。重なりが無ければ ok の 1 つ）
     pub checks: Vec<Check>,
 }
@@ -207,7 +213,10 @@ impl Analysis for Interference {
         let (judged, mut skipped) = usable_boxes(&input.boxes, &input.unsized_parts);
         let scan = scan_pairs(&judged, tolerance.value(), &input.acknowledged);
         let swept = swept::sweep_joints(&judged, &input.joints, tolerance.value())?;
-        let joint_overlaps = merge(&scan, &judged, &swept, &input.acknowledged);
+        let (combined, summary) = combined::combine(&judged, &input.joints, tolerance.value());
+        let joint_combination = (swept.len() > 1).then_some(summary);
+        let ranges = (&swept[..], &combined[..]);
+        let joint_overlaps = merge(&scan, &judged, ranges, &input.acknowledged);
         let joint_sweeps: Vec<JointRangeSweep> = swept.into_iter().map(|j| j.sweep).collect();
         skipped.sort_by(|a, b| a.id.cmp(&b.id));
         let repeated = judged
@@ -221,7 +230,7 @@ impl Analysis for Interference {
         let checks = checks(
             &scan,
             &joint_overlaps,
-            &joint_sweeps,
+            (&joint_sweeps, joint_combination.as_ref()),
             judged.len(),
             tolerance,
         );
@@ -237,6 +246,7 @@ impl Analysis for Interference {
             repeated,
             joint_overlaps,
             joint_sweeps,
+            joint_combination,
             checks,
         })
     }
@@ -296,6 +306,8 @@ pub(crate) fn on_mount_chain(
     a_ancestors.iter().any(|x| x == b_id) || b_ancestors.iter().any(|x| x == a_id)
 }
 
+#[cfg(test)]
+mod combined_tests;
 #[cfg(test)]
 mod range_tests;
 #[cfg(test)]
