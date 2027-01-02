@@ -7,6 +7,8 @@ use crate::output::{C, Out};
 use anyhow::Context;
 use fune_service::dto::{GeometryExport, GeometryQuery};
 use fune_service::{Workspace, geometry, shape_file};
+use std::fs::File;
+use std::io::Read;
 use std::path::Path;
 
 /// `fune geometry …`
@@ -95,8 +97,7 @@ fn add_shape(ws: &Workspace, a: &GeometryAddShapeArgs, out: &Out) -> anyhow::Res
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
     };
-    let bytes =
-        std::fs::read(&a.path).with_context(|| format!("Cannot read {}", a.path.display()))?;
+    let bytes = read_shape(&a.path).with_context(|| format!("Cannot read {}", a.path.display()))?;
     let saved = shape_file::save(ws, &name, &bytes, a.replace)?;
     if out.json {
         out.json(&saved)?;
@@ -108,6 +109,15 @@ fn add_shape(ws: &Workspace, a: &GeometryAddShapeArgs, out: &Out) -> anyhow::Res
         saved.file
     ));
     Ok(0)
+}
+
+/// 大きすぎるファイルは、`shape_file::save` が断れるところまでしか読まない。
+fn read_shape(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(shape_file::MAX_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn create_parent(path: &Path) -> anyhow::Result<()> {

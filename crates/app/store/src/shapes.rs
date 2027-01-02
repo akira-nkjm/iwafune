@@ -91,7 +91,8 @@ pub fn write(root: &Path, file: &str, contents: &[u8]) -> Result<(), StoreError>
         let e = io::Error::from(ErrorKind::NotADirectory);
         return Err(StoreError::io(&dir, e));
     }
-    let tmp = dir.join(format!(".{file}.tmp"));
+    // 名前の長さの上限まで使う `file` も置けるよう、`file` から作らない（ロックがあるので、書き手はひとりだけ）
+    let tmp = dir.join(".shape.tmp");
     let target = dir.join(file);
     let written = write_fresh(&tmp, contents).and_then(|()| fs::rename(&tmp, &target));
     written.map_err(|e| {

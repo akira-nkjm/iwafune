@@ -4,13 +4,15 @@ import { type StepResult, stepToGlb } from "./convert";
 
 // STEP の変換は数秒以上かかることがあるので、画面を止めないように Web Worker で行う（1 つのファイルごとに作って捨てる）
 self.onmessage = async (event: MessageEvent<ArrayBuffer>) => {
-  const occt = await occtimportjs({ locateFile: () => wasm });
-  let result: StepResult;
+  // この関数が失敗（reject）しても呼んだ側の `onerror` には届かないので、どの失敗も返事にする
+  let result: StepResult = { failure: "converter" };
   try {
+    const occt = await occtimportjs({ locateFile: () => wasm });
+    // ここから先の異常終了は、変換器の中で起きたもの（壊れたファイルなど）
+    result = { failure: "unreadable" };
     result = stepToGlb(occt, new Uint8Array(event.data));
   } catch {
-    // 変換器の中の異常終了（壊れたファイルなど）
-    result = { failure: "unreadable" };
+    // `result` に、どこまで進んだかに合う理由が入っている
   }
   self.postMessage(result);
 };

@@ -5,7 +5,8 @@ import { writeGlb } from "./write-glb";
 
 /** STEP を取り込めない理由 */
 export type StepFailure = "unreadable" | "empty" | "too_fine";
-export type StepResult = { glb: Uint8Array<ArrayBuffer> } | { failure: StepFailure };
+/** 変換の失敗。`converter` は、変換器そのものを用意できないとき */
+export type StepResult = { glb: Uint8Array<ArrayBuffer> } | { failure: StepFailure | "converter" };
 
 /** STEP の中身を GLB にする。長さの単位はファイルに書かれたものから m に直る */
 export function stepToGlb(occt: Occt, step: Uint8Array): StepResult {

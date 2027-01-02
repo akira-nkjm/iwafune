@@ -156,6 +156,10 @@ fn saving_a_shape_file_is_the_same_over_cli_and_http() {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(body.contains("\"replaced\":false"), "{body}");
     }
+    // ファイル名の長さの上限まで使う名前でも置ける
+    let long = format!("{}.glb", "a".repeat(251));
+    assert!(cli(&[small, "--name", &long]).status.success());
+    assert_eq!(post(&http_root, &long, glb()).0, StatusCode::OK);
     // 違う中身は、断りなく置き換えない
     let refused = cli(&[large, "--name", "stt.glb"]);
     assert!(!refused.status.success());
