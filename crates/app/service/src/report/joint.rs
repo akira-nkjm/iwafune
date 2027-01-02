@@ -10,11 +10,11 @@ use super::common::{
     Counted, effective, empty_table, footer, note_unavailable, part_name, remember_case, run,
 };
 use super::{Ctx, Out, history};
-use crate::dto::{JointView, ReportItem};
+use crate::dto::{JointOverrideView, JointView, ReportItem};
 use crate::error::Result;
 use crate::query::pose::joint_view;
-use fune_model::design::JointLaw;
-use fune_model::resolve::JointTravel;
+use fune_model::design::{JointLaw, JointOverrideSite};
+use fune_model::resolve::{DEFAULT_ANGLE_RAD, JointTravel};
 use fune_report::chart::{Chart, Limit, Panel, Series};
 use fune_report::labels::{Text, t, tr};
 use fune_report::model::{Align, Cell, Column, Row, RowStyle, Table};
@@ -41,11 +41,11 @@ pub(super) fn has_joints(ctx: &Ctx) -> bool {
 
 /// 関節を持つ部品（ID の順）と、その関節の書かれた形。
 fn joints(ctx: &Ctx) -> Vec<(String, JointView)> {
-    ctx.snapshot()
-        .design
+    let design = &ctx.snapshot().design;
+    design
         .parts
         .iter()
-        .filter_map(|(id, p)| p.joint.as_ref().map(|j| (id.to_string(), joint_view(j))))
+        .filter_map(|(id, p)| Some((id.to_string(), joint_view(design, p)?)))
         .collect()
 }
 
@@ -78,7 +78,10 @@ pub(super) fn build(ctx: &Ctx, case: Option<&str>, out: &mut Out) -> Result<()> 
     let used = counted.as_ref().ok().map(|(output, _)| *output);
     let rows = joints
         .iter()
-        .map(|(id, j)| definition_row(ctx, id, j, used))
+        .flat_map(|(id, j)| {
+            let overrides = j.overrides.iter().map(|o| override_row(ctx, id, j, o));
+            std::iter::once(definition_row(ctx, id, j, used)).chain(overrides)
+        })
         .collect();
     let mut notes = vec![t(ctx.lang, Text::JointsNote).to_owned()];
     notes.extend(footer(ctx));
@@ -210,28 +213,6 @@ fn definition_columns(ctx: &Ctx) -> Vec<Column> {
 }
 
 fn definition_row(ctx: &Ctx, id: &str, j: &JointView, used: Option<&OrbitGenerationOutput>) -> Row {
-    let law = match j.law {
-        JointLaw::SunTracking => Text::JointLawSunTracking,
-        JointLaw::Fixed => Text::JointLawFixed,
-    };
-    let target = match j.law {
-        JointLaw::SunTracking => j.track.clone().unwrap_or_default(),
-        // 角度を省いた固定の関節の既定値（0）はモデルの解決（`ResolvedJoint.angle`）が持つ。ここでは書かない
-        JointLaw::Fixed => j.angle.clone().unwrap_or_else(|| {
-            // 解決した関節が見つからなければ、数を作らずに未算出の印にする
-            ctx.snapshot()
-                .resolved
-                .parts
-                .get(id)
-                .and_then(|p| p.joint.as_ref())
-                .and_then(|j| j.angle)
-                .map_or_else(|| "-".to_owned(), |angle| display(angle, "Angle"))
-        }),
-    };
-    let range = j
-        .range
-        .clone()
-        .unwrap_or_else(|| t(ctx.lang, Text::JointFree).to_owned());
     // 使う角度: 電源の解析が出した角度の最小・最大。固定の関節は書かれた角度のまま
     let used_text = used
         .and_then(|o| o.joint_angles.iter().find(|a| a.id == id))
@@ -248,11 +229,60 @@ fn definition_row(ctx: &Ctx, id: &str, j: &JointView, used: Option<&OrbitGenerat
         cells: vec![
             Cell::text(part_name(ctx, id)),
             Cell::text(j.axis.clone()),
-            Cell::text(t(ctx.lang, law)),
-            Cell::text(target),
-            Cell::text(range),
+            Cell::text(law_text(ctx, j.law)),
+            Cell::text(target_text(j.law, j.track.as_ref(), j.angle.as_ref())),
+            Cell::text(range_text(ctx, j)),
             Cell::text(used_text),
         ],
+    }
+}
+
+/// 形態かモードの則の上書き 1 つの行（部品の行のすぐ後）。使う角度は部品の行がケースの則で出すので「-」。
+fn override_row(ctx: &Ctx, id: &str, j: &JointView, o: &JointOverrideView) -> Row {
+    let (text, site) = match &o.site {
+        JointOverrideSite::Configuration(c) => (Text::JointInConfiguration, c),
+        JointOverrideSite::Mode(m) => (Text::JointInMode, m),
+    };
+    Row {
+        style: RowStyle::Body,
+        cells: vec![
+            Cell::text(tr(ctx.lang, text, &[&part_name(ctx, id), site])),
+            Cell::text(j.axis.clone()),
+            Cell::text(law_text(ctx, o.law)),
+            Cell::text(target_text(o.law, o.track.as_ref(), o.angle.as_ref())),
+            Cell::text(range_text(ctx, j)),
+            Cell::text("-"),
+        ],
+    }
+}
+
+fn law_text(ctx: &Ctx, law: JointLaw) -> &'static str {
+    let law = match law {
+        JointLaw::SunTracking => Text::JointLawSunTracking,
+        JointLaw::Fixed => Text::JointLawFixed,
+    };
+    t(ctx.lang, law)
+}
+
+/// 向ける方向か、一定の角度（省いた角度は、解決と同じ既定の角度）。
+fn target_text(law: JointLaw, track: Option<&String>, angle: Option<&String>) -> String {
+    match law {
+        JointLaw::SunTracking => track.cloned().unwrap_or_default(),
+        JointLaw::Fixed => angle
+            .cloned()
+            .unwrap_or_else(|| display(DEFAULT_ANGLE_RAD, "Angle")),
+    }
+}
+
+/// 可動範囲と、書かれていれば駆動の角速度の上限。
+fn range_text(ctx: &Ctx, j: &JointView) -> String {
+    let range = j
+        .range
+        .clone()
+        .unwrap_or_else(|| t(ctx.lang, Text::JointFree).to_owned());
+    match &j.max_rate {
+        Some(rate) => tr(ctx.lang, Text::JointRangeAndRate, &[&range, rate]),
+        None => range,
     }
 }
 

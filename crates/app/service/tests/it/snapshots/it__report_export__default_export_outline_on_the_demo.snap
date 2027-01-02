@@ -2,11 +2,13 @@
 source: crates/app/service/tests/it/report_export.rs
 expression: outline(&data(&r))
 ---
-schema 1 lang "en" items ["mass","mode-power","link-budget","thermal-result","thermal-history","power-history","orbit","ground-track","joints"] cases ["hot_imaging"]
+schema 1 lang "en" items ["mass","mode-power","power-channels","link-budget","thermal-result","thermal-history","power-history","orbit","ground-track","joints"] cases ["hot_imaging"]
 table mass case=null subject=null variant=null rows=61 | Item | Qty | Unit mass [g] | Mass [g] | Growth [%] | Mass with growth [g]
   caption: Mass budget
 table mode-power case=null subject=null variant=null rows=30 | Component | Nominal [W] | Imaging [W] | Downlink [W] | Safe mode [W]
   caption: Power consumption by mode
+table power-channels case=null subject="PCDU" variant=null rows=3 | CH | Voltage | Connected to | Nominal [W] | Max [W] | Remarks
+  caption: Power channel assignment (PCDU for 6U (4 MPPT channels) (PCDU))
 table link-budget case=null subject="s_down@TOKYO_GS" variant="input" rows=16 | Parameter | Value | Unit
   caption: Link budget inputs: s_down (downlink) @ TOKYO_GS, S band, 2.25 GHz
 table link-budget case=null subject="s_down@TOKYO_GS" variant="result" rows=17 | Parameter | Value | Unit

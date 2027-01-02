@@ -128,7 +128,8 @@ pub enum PartCmd {
 pub struct JointArgs {
     pub id: String,
     /// Rotation axis in the part's own frame, through the origin of the part's pose (e.g. `"0 1 0"`)
-    #[arg(long, allow_hyphen_values = true, required_unless_present = "rm")]
+    /// (not with `--configuration` or `--mode`: an override changes only the law)
+    #[arg(long, allow_hyphen_values = true, required_unless_present_any = ["rm", "configuration", "mode"])]
     pub axis: Option<String>,
     /// Law that gives the angle: `sun_tracking` (turn `--track` toward the Sun) or `fixed` (`--angle`)
     #[arg(long, required_unless_present = "rm")]
@@ -139,11 +140,21 @@ pub struct JointArgs {
     /// Fixed angle (e.g. `"30 deg"`; for `fixed`, default 0). A right-handed rotation about the axis from the written pose
     #[arg(long, allow_hyphen_values = true)]
     pub angle: Option<String>,
-    /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely
+    /// Travel limits (e.g. `"-180 .. 180 deg"`); without it the joint turns freely (not with `--configuration` or `--mode`)
     #[arg(long, allow_hyphen_values = true)]
     pub range: Option<String>,
-    /// Remove the joint
-    #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range"])]
+    /// Upper limit of the drive rate (e.g. `"1 deg/s"`); without it the joint always keeps up with its law
+    /// (not with `--configuration` or `--mode`)
+    #[arg(long, allow_hyphen_values = true)]
+    pub max_rate: Option<String>,
+    /// Override the law (`--law`, `--track`, `--angle`) in this configuration only. It wins over a mode and over the part's own law
+    #[arg(long, conflicts_with_all = ["mode", "axis", "range", "max_rate"])]
+    pub configuration: Option<String>,
+    /// Override the law (`--law`, `--track`, `--angle`) in this mode only. It wins over the part's own law
+    #[arg(long, conflicts_with_all = ["axis", "range", "max_rate"])]
+    pub mode: Option<String>,
+    /// Remove the joint and every override of it, or only the override with `--configuration` or `--mode`
+    #[arg(long, conflicts_with_all = ["axis", "law", "track", "angle", "range", "max_rate"])]
     pub rm: bool,
     #[command(flatten)]
     pub edit: EditOpts,
@@ -369,6 +380,9 @@ pub struct NetArgs {
     /// Rail voltage (e.g. `"12 V"`)
     #[arg(long, allow_hyphen_values = true)]
     pub rail: Option<String>,
+    /// Whether the voltage is regulated (true / false). Without it, a net with a rail is taken as regulated, except one fed by a battery or a solar array
+    #[arg(long)]
+    pub regulated: Option<String>,
     /// Current limit (e.g. `"2 A"`)
     #[arg(long)]
     pub limit: Option<String>,
@@ -380,6 +394,9 @@ pub struct NetArgs {
     /// Bus master (`OBC.CAN1`)
     #[arg(long)]
     pub master: Option<String>,
+    /// Remarks (shown in the power channel table of `fune report export`)
+    #[arg(long)]
+    pub note: Option<String>,
     #[command(flatten)]
     pub edit: EditOpts,
 }
@@ -397,6 +414,9 @@ pub struct NetSetArgs {
     pub source: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     pub rail: Option<String>,
+    /// Whether the voltage is regulated (true / false). Without it, a net with a rail is taken as regulated, except one fed by a battery or a solar array
+    #[arg(long)]
+    pub regulated: Option<String>,
     #[arg(long, allow_hyphen_values = true)]
     pub limit: Option<String>,
     #[arg(long)]
@@ -405,6 +425,9 @@ pub struct NetSetArgs {
     pub bitrate: Option<String>,
     #[arg(long)]
     pub master: Option<String>,
+    /// Remarks (shown in the power channel table of `fune report export`)
+    #[arg(long)]
+    pub note: Option<String>,
     #[command(flatten)]
     pub edit: EditOpts,
 }
@@ -421,7 +444,7 @@ pub enum NetCmd {
     /// Remove net fields (e.g. `fune net unset P5V limit`)
     Unset {
         id: String,
-        /// label, source, rail, limit, protocol, bitrate, master
+        /// label, source, rail, regulated, limit, protocol, bitrate, master, note
         field: String,
         #[command(flatten)]
         edit: EditOpts,

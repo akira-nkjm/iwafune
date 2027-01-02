@@ -36,6 +36,7 @@ fn input() -> SizingInput {
         },
         timeline: leo_timeline(sun_pointing_z(), 2.0, 10.0),
         mode_laws: BTreeMap::new(),
+        mode_joint_laws: BTreeMap::new(),
         loads: ModeLoadInput {
             parts: vec![ModeLoadPart {
                 id: "LOAD".into(),
@@ -334,4 +335,35 @@ fn modes_with_the_same_attitude_share_the_incidence() {
     }
     assert_eq!(factor(&all, "A"), factor(&all, "B"));
     assert_ne!(factor(&all, "A"), factor(&all, "C"));
+}
+
+/// モードの関節の則は入射係数を替える。太陽指向の +Z に対し法線 +Y のパネルを軸 +X で 30° 回すと sin 30° = 0.5 で、必要面積は
+/// 太陽追尾（90°）の 2 倍。SMAD と時系列の逆算が同じ比になる。
+#[test]
+fn a_mode_joint_law_changes_the_required_area() {
+    use crate::power::solar::{SolarJoint, SolarJointLaw};
+    let mut i = input();
+    i.array = sap(1.0, Vec3::Y);
+    i.array.joints.push(SolarJoint {
+        id: "DRIVE".into(),
+        axis: Vec3::X,
+        law: SolarJointLaw::SunTracking { track: Vec3::Y },
+        range: None,
+        max_rate: None,
+        panels: vec!["SAP".into()],
+        motion: None,
+    });
+    let tracked = Sizing::run(&i).unwrap();
+    assert!((tracked.modes[0].incidence_factor.value() - 1.0).abs() < 1e-9);
+    let held = SolarJointLaw::Fixed {
+        angle: Qty::from_raw(30f64.to_radians()),
+    };
+    i.mode_joint_laws
+        .insert("NOMINAL".into(), JointLaws::from([("DRIVE".into(), held)]));
+    let held = Sizing::run(&i).unwrap();
+    assert!((held.modes[0].incidence_factor.value() - 0.5).abs() < 1e-9);
+    let ratio = held.smad.required_area.value() / tracked.smad.required_area.value();
+    assert!((ratio - 2.0).abs() < 1e-9, "{ratio}");
+    let series = |o: &SizingOutput| o.modes[0].series_area.unwrap().value();
+    assert!((series(&held) / series(&tracked) - 2.0).abs() < 1e-6);
 }

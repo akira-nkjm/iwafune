@@ -3,9 +3,11 @@
 mod common;
 
 use common::*;
-use sat_analysis::power::solar::SolarJointLaw;
+use sat_analysis::power::solar::{JointLaws, SolarJointLaw};
+use sat_analysis::spec::Analysis;
 use sat_analysis::structure::external_geometry::ShadowingInput;
 use sat_analysis::structure::interference::InterferenceBox;
+use sat_analysis::thermal::steady::{ThermalSteady, ThermalSteadyCase, ThermalSteadyInput};
 use sat_analysis::thermal::{ThermalExposure, ThermalJoint, ThermalNetwork};
 use sat_astro::attitude::AttitudeLaw;
 use sat_astro::constants::{AU, R_EARTH, SIGMA_SB};
@@ -30,6 +32,7 @@ fn joint(axis: Vec3, law: SolarJointLaw, parts: &[&str]) -> ThermalJoint {
         axis,
         law,
         range: None,
+        max_rate: None,
         parts: parts.iter().map(|id| (*id).into()).collect(),
     }
 }
@@ -397,4 +400,50 @@ fn tracking_shadows_use_the_five_degree_grid() {
     assert!((track(1.0) - fixed(0.0, 1.0)).abs() < 1e-12);
     assert!((track(10.0) - fixed(10.0, 10.0)).abs() < 1e-9);
     assert!((track(10.0) - fixed(0.0, 10.0)).abs() > 1e-3);
+}
+
+/// ケースの関節の則は、その則を書いた網で解いた温度と同じで、ほかのケースには効かない。知らない関節の則は誤り。
+#[test]
+fn a_case_can_replace_the_joint_law() {
+    let law = |degrees: f64| SolarJointLaw::Fixed {
+        angle: Qty::from_raw(degrees.to_radians()),
+    };
+    let net = |degrees| {
+        let mut net = plate(Vec3::X);
+        net.joints.push(joint(Vec3::Z, law(degrees), &["front"]));
+        net
+    };
+    let case = |id: &str, joint_laws| ThermalSteadyCase {
+        id: id.into(),
+        label: String::new(),
+        environment: env(SOLAR, 3.0),
+        exposure: fixed_sun(true),
+        loads: vec![],
+        heaters: vec![],
+        mode_loads: None,
+        joint_laws,
+    };
+    let laws = |id: &str| JointLaws::from([(id.to_owned(), law(60.0))]);
+    let run = |network, cases| {
+        ThermalSteady::run(&ThermalSteadyInput {
+            network,
+            cases,
+            margin: Default::default(),
+        })
+    };
+    let both = vec![
+        case("written", JointLaws::new()),
+        case("held", laws("drive")),
+    ];
+    let out = run(net(0.0), both).unwrap();
+    let absorbed = |i: usize| out.cases[i].nodes[0].absorbed.value();
+    // 直達日射の余弦は cos 0° = 1 と cos 60° = 0.5
+    assert!((absorbed(0) - ABSORBED).abs() < 1e-9);
+    assert!((absorbed(1) - 0.5 * ABSORBED).abs() < 1e-9);
+    let written = run(net(60.0), vec![case("held", JointLaws::new())]).unwrap();
+    assert_eq!(
+        out.cases[1].nodes[0].temperature,
+        written.cases[0].nodes[0].temperature
+    );
+    assert!(run(net(0.0), vec![case("x", laws("other"))]).is_err());
 }

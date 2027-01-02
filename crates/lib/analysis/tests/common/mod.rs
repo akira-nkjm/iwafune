@@ -169,6 +169,7 @@ pub fn steady(
             heaters: Vec::new(),
             loads,
             mode_loads: None,
+            joint_laws: Default::default(),
         }],
         margin: ThermalMarginPolicy::default(),
     };

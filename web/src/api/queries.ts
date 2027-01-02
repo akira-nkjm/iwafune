@@ -6,7 +6,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { useDebounced } from "@/lib/use-debounced";
-import { api, seg } from "./client";
+import { api, apiBytes, seg } from "./client";
 import { keys } from "./keys";
 import type {
   AnalysisEntry,
@@ -147,6 +147,13 @@ export const q = {
   /** 編集の履歴（取り消し・やり直しのボタンの有効・無効） */
   history: () =>
     queryOptions({ queryKey: keys.history, queryFn: () => api<HistoryView>("/history") }),
+  /** 形状ファイルを読み、`parse` で描ける形にする（3D の部品は配置の画面だけが読み込むので、変換は呼び出し側が渡す） */
+  shapeFile: <T>(file: string, parse: (bytes: ArrayBuffer) => Promise<T>) =>
+    queryOptions({
+      queryKey: keys.shapeFile(file),
+      queryFn: async () => parse(await apiBytes(`/shapes/${seg(file)}`)),
+      structuralSharing: false,
+    }),
   defs: () => queryOptions({ queryKey: keys.defs, queryFn: () => api<DefsView>("/defs") }),
   diagnostics: () =>
     queryOptions({

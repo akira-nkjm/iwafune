@@ -14,7 +14,7 @@ use fune_store::Edits;
 use fune_store::layout;
 use fune_store::write::{entities, project::set_mode_order, refs, sequences};
 
-/// モードを足す（`copy_from` があればその表・最長継続時間・時刻の指定を写す。`fill` があれば、語彙にその状態がある部品に
+/// モードを足す（`copy_from` があればその表・最長継続時間・時刻の指定・関節の則の上書きを写す。`fill` があれば、語彙にその状態がある部品に
 /// その状態を入れる）。どちらも無ければ表は空で、全部の部品が未指定になる（未指定は 0 W とは数えない）。
 pub(super) fn create(
     edits: &mut Edits,
@@ -49,6 +49,7 @@ pub(super) fn create(
         when: source.and_then(|m| m.when),
         start: source.and_then(|m| m.start.clone()),
         eclipse: source.map(|m| m.eclipse.clone()).unwrap_or_default(),
+        joint: source.map(|m| m.joint.clone()).unwrap_or_default(),
     };
     edits.create(&layout::mode_file(id), entities::new_mode_text(&mode))?;
     if let Some(modes) = &design.project.modes {

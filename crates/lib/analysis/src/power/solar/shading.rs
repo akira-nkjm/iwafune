@@ -51,7 +51,7 @@ impl<'a> SolarShading<'a> {
             .iter()
             .map(|&i| {
                 let j = &self.array.joints[i];
-                shadow_angle(&j.law, j.range, state.angles()[i])
+                shadow_angle(state.law(i), j.range, state.angles()[i])
             })
             .collect();
         if angles.iter().all(|&a| a == 0.0) {

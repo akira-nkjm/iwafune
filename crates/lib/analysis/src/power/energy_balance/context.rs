@@ -3,7 +3,10 @@
 //! 発電は姿勢則の時系列（[`SolarProfile`]）から作り、倍率 `scale` をかけて使う（電力収支は 1、
 //! `power.sizing` の時系列の逆算は面積の比。発電は面積に比例する）。
 
-use super::{EnergyBalanceBattery, EnergyBalanceInput, SolarProfile};
+use super::{
+    EnergyBalanceBattery, EnergyBalanceCase, EnergyBalanceInput, EnergyBalanceLoad, SolarProfile,
+};
+use crate::joint::JointLaws;
 use crate::power::solar::{SolarShading, joint_angle_channels};
 use crate::spec::{AnalysisError, Channel, ChannelKind, orbit_ranges};
 use sat_astro::attitude::AttitudeLaw;
@@ -15,7 +18,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-/// モードの姿勢則（`mode_attitudes`）での発電（倍率をかける前）。モードの ID → サンプルごとの発電 [W]。
+/// モードの姿勢則（`mode_attitudes`）と関節の則（`mode_joint_laws`）での発電（倍率をかける前）。モードの ID → サンプルごとの発電 [W]。
 pub(super) type LawGeneration = BTreeMap<String, Vec<f64>>;
 
 /// 軌道・期間・刻み・β はそのままで姿勢則だけを替えた時系列。
@@ -25,12 +28,12 @@ pub(super) fn with_law(input: &EnergyBalanceInput, law: &AttitudeLaw) -> Timelin
     spec
 }
 
-/// 姿勢則ごとの発電の時系列（[`SolarProfile`]）の作り置き。**同じ姿勢則の時系列は 1 回だけ作る**
-/// （時系列は軌道・期間・刻み・β・パネルが同じなら姿勢則だけで決まる。ケース・モード・並びが同じ姿勢則を使い回す）。
+/// 姿勢則と関節の則ごとの発電の時系列（[`SolarProfile`]）の作り置き。**どちらも同じ時系列は 1 回だけ作る**
+/// （時系列は軌道・期間・刻み・β・パネルが同じなら、この 2 つだけで決まる。ケース・モード・並びが使い回す）。
 pub(super) struct Profiles<'a> {
     input: &'a EnergyBalanceInput,
     shading: Option<Rc<SolarShading<'a>>>,
-    built: RefCell<Vec<(AttitudeLaw, Rc<SolarProfile>)>>,
+    built: RefCell<Vec<(AttitudeLaw, JointLaws, Rc<SolarProfile>)>>,
 }
 
 impl<'a> Profiles<'a> {
@@ -49,9 +52,18 @@ impl<'a> Profiles<'a> {
         }
     }
 
-    /// 姿勢則 `law` の時系列（作ってあればそれ）。
-    pub(super) fn get(&self, law: &AttitudeLaw) -> Result<Rc<SolarProfile>, AnalysisError> {
-        if let Some((_, found)) = self.built.borrow().iter().find(|(known, _)| known == law) {
+    /// 姿勢則 `law` と、入力と違う関節の則 `joints` の時系列（作ってあればそれ）。
+    pub(super) fn get(
+        &self,
+        law: &AttitudeLaw,
+        joints: &JointLaws,
+    ) -> Result<Rc<SolarProfile>, AnalysisError> {
+        if let Some((_, _, found)) = self
+            .built
+            .borrow()
+            .iter()
+            .find(|(known, laws, _)| known == law && laws == joints)
+        {
             return Ok(Rc::clone(found));
         }
         let spec = with_law(self.input, law);
@@ -60,7 +72,7 @@ impl<'a> Profiles<'a> {
         let samples = timeline::build_for_load(&spec, threshold)?;
         let built = Rc::new(
             SolarProfile::with_shading(
-                &self.input.array,
+                (&self.input.array, joints),
                 &samples,
                 self.shading.as_deref(),
                 albedo.as_ref(),
@@ -70,26 +82,50 @@ impl<'a> Profiles<'a> {
         );
         self.built
             .borrow_mut()
-            .push((law.clone(), Rc::clone(&built)));
+            .push((law.clone(), joints.clone(), Rc::clone(&built)));
         Ok(built)
     }
 
-    /// モードに姿勢則の上書きがあるときの時系列。
-    pub(super) fn mode(&self, mode: &str) -> Result<Option<Rc<SolarProfile>>, AnalysisError> {
-        self.input
-            .mode_attitudes
-            .get(mode)
-            .map(|law| self.get(law))
-            .transpose()
+    /// 姿勢則か関節の則が上段と違うときの時系列（どちらも同じなら None）。
+    fn own(
+        &self,
+        law: Option<&AttitudeLaw>,
+        mode: Option<&str>,
+    ) -> Result<Option<Rc<SolarProfile>>, AnalysisError> {
+        let joints = mode.and_then(|m| self.input.mode_joint_laws.get(m));
+        if law.is_none() && joints.is_none() {
+            return Ok(None);
+        }
+        let law = law.unwrap_or(&self.input.timeline.attitude);
+        self.get(law, joints.unwrap_or(&JointLaws::new())).map(Some)
     }
 
-    /// 上段の姿勢則（`timeline.attitude`）の時系列。
+    /// モードに姿勢則か関節の則の上書きがあるときの時系列。
+    pub(super) fn mode(&self, mode: &str) -> Result<Option<Rc<SolarProfile>>, AnalysisError> {
+        self.own(self.input.mode_attitudes.get(mode), Some(mode))
+    }
+
+    /// ケースが姿勢則か関節の則を替えるときの時系列。関節の則は負荷のモードのもの
+    /// （日照と日陰でモードが違うケースは、発電のある日照のモードのもの）。
+    pub(super) fn case(
+        &self,
+        case: &EnergyBalanceCase,
+    ) -> Result<Option<Rc<SolarProfile>>, AnalysisError> {
+        let mode = match &case.load {
+            EnergyBalanceLoad::Mode { mode } => Some(mode.as_str()),
+            EnergyBalanceLoad::SunlitEclipse { sunlit_mode, .. } => Some(sunlit_mode.as_str()),
+            EnergyBalanceLoad::Constant { .. } => None,
+        };
+        self.own(case.attitude.as_ref(), mode)
+    }
+
+    /// 上段の姿勢則（`timeline.attitude`）と `array` の関節の則の時系列。
     pub(super) fn main(&self) -> Result<Rc<SolarProfile>, AnalysisError> {
-        self.get(&self.input.timeline.attitude)
+        self.get(&self.input.timeline.attitude, &JointLaws::new())
     }
 }
 
-/// モード `mode` の姿勢則での発電（倍率をかける前）。姿勢則の無いモードは None。
+/// モード `mode` の姿勢則と関節の則での発電（倍率をかける前）。どちらの上書きも無いモードは None。
 pub(super) fn law_generation(
     profiles: &Profiles,
     mode: &str,
@@ -97,7 +133,7 @@ pub(super) fn law_generation(
     Ok(profiles.mode(mode)?.map(|p| p.total(profiles.input.life())))
 }
 
-/// モードの姿勢則（`mode_attitudes`）での発電（倍率込み）。姿勢則の無いモードは `ctx` の発電のまま。
+/// モードの姿勢則と関節の則での発電（倍率込み）。どちらの上書きも無いモードは `ctx` の発電のまま。
 /// 作り置き（`laws`）があればそれを使い、無ければその場で時系列を作る。
 pub(super) fn mode_generation(ctx: &Context, mode: &str) -> Result<Vec<f64>, AnalysisError> {
     let cached = ctx.laws.and_then(|l| l.get(mode));

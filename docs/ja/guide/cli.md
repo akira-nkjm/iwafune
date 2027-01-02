@@ -331,7 +331,8 @@ $ fune set cases.hot_imaging.beta "45 deg" --dry-run
 | `fune part place <ID> --on <PART> --point <P> --position "x y z mm" --rotation "rx ry rz deg"` | 搭載先と、相対位置・姿勢を設定します。`--body-pos` と `--body-rot` は機体の座標を使います。`--on` と一緒に書く（`fune part place RW_X --on PANEL_MZ --body-pos "10 20 30 mm"`）と、先に取り付け直し、新しい搭載先で位置を読みます。`--on` のあとに `--body-pos` を 2 つのコマンドで打ったのと同じファイルになります（`--on` だけのときと同じく、前の位置と姿勢は消えます）。`--configuration <ID>` は形態の姿勢を書きます。`--point` は `--on` と一緒に書きます（取付点は取付先のものです）。単独で書くと拒みます（取付を変えない `--configuration` のときは書けます） |
 | `fune part mount-load <PART> --fastener-count 4 --allowable-shear "80 N" --allowable-tension "120 N" --ultimate-moment "2 N*m"` | 既存の `[mount.load]` を置き換えます。`--rm` で削除します。`fune part show` で確認できます。打ち上げ接点の許容値は `fune catalog set` で書きます |
 | `fune part point <PART> <POINT> --position "…"` | 部品の搭載点を追加します（`--rm` で削除） |
-| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。電源解析では入射と影が関節に従い、質量特性は `fixed` の角度を使い、追尾の関節では可動範囲にわたる値も報告し、姿勢の解析はその範囲の最悪値を使います（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
+| `fune part joint <PART> --axis "0 1 0" --law sun_tracking --track "1 0 0" [--angle "0 deg"] [--range "-180 .. 180 deg"] [--max-rate "0.5 deg/s"]` | 部品に 1 軸の関節（太陽電池パドルの駆動機構のような、書かれた姿勢の上に重なる回転）を付けるか、置き換えます。`--rm` で外します。`--law` は `sun_tracking`（`--track` を太陽に向ける）か `fixed`（`--angle`）です。`--max-rate` は追尾の関節が回る速さの上限で、書くと `power.orbit_generation` が追い付けない時間の割合と発電の減少（`joint_rate`）を報告します。電源解析では入射と影が関節に従い、質量特性は `fixed` の角度を使い、追尾の関節では可動範囲にわたる値も報告し、姿勢の解析はその範囲の最悪値を使います（`docs/ja/model.md` §7.12）。`fune part show` が関節を表示します |
+| `fune part joint <PART> --mode <ID> --law fixed --angle "0 deg"` | 部品の関節の則を、1 つのモードの間だけ置き換えます。`--configuration <ID>` なら 1 つの形態の間だけです（形態の則がモードの則に勝ちます）。`--rm` は、そこに書いた則だけを外します。そのあと有効なのは、形態の則、なければモードの則、なければ部品自身の則です。軸・範囲・駆動の角速度の上限は部品のもののままです |
 | `fune catalog add <ID> --kind <KIND> [--label …] [--maturity …] [--from-part <PART>]` | カタログの項目を追加します。ID には由来のカタログ名が付きます: `local/rw_30mNms` |
 | `fune catalog set <ITEM> <PATH> <VALUE>` | 属性かフィールドを書きます: `mass`、`power.on`、`label`、`manufacturer`、`maturity`。`<ITEM>` はカタログ名を省けます（最初のローカルカタログとみなします）。品を含む `<PATH>`（`local/rw_10mNms.mass`）は、`<ITEM>` にカタログ名があってもなくても、同じ品なら受け付けます |
 | `fune catalog unset`, `rm`, `rename`, `mv` | 値の削除、項目の削除（部品が使っている間は拒否されます）、名前の変更、カタログの別のディレクトリへの移動 |
@@ -680,6 +681,8 @@ fune set conditions.orbit.source table
 
 ネットは電気的な接続です。ネットには種類（`power`、`data`、`rf`）と、レール電圧などの任意のフィールドがあります。
 
+`--regulated false` は、公称のレール電圧はあっても安定化されていない電圧をそのまま配る出力に付けます。`--note "<文>"` は補足を書きます。どちらも `fune report export` の電源のチャンネルの表に出ます。
+
 負のレール電圧は `--rail "-5 V"` のように指定できます。`net add`、`net replace`、`net set` では、`--source` と `--master` のポート参照の前後にある空白を取り除きます。
 
 ```console
@@ -913,7 +916,7 @@ $ fune report export --out exports/report
 |---|---|
 | `--out <DIR>` | 出力先のディレクトリ。既定はプロジェクトのルート下の `exports/report` です |
 | `--case <ID>` | ケースに依存する項目を書き出す解析ケース。複数なら繰り返します。省くと、解析の既定のケースを 1 回使います |
-| `--item <NAME>` | 書き出す項目: `mass`、`mode-power`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`orbit`、`ground-track`、`joints`。複数なら繰り返します。省くとすべての項目です（`ground-track` は、フェーズ（フェーズが無い設計は設計の軌道）が地球か月のまわりを回るときと、軌道が 1 つも作れないときだけ、`joints` は、設計に関節を持つ部品があるときだけ） |
+| `--item <NAME>` | 書き出す項目: `mass`、`mode-power`、`power-channels`、`link-budget`、`thermal-result`、`thermal-history`、`power-history`、`orbit`、`ground-track`、`joints`。複数なら繰り返します。省くとすべての項目です（`ground-track` は、フェーズ（フェーズが無い設計は設計の軌道）が地球か月のまわりを回るときと、軌道が 1 つも作れないときだけ、`power-channels` は、電源のネットに給電する部品か、空きの電源のポートを持つ PCDU があるときだけ、`joints` は、設計に関節を持つ部品があるときだけ） |
 | `--lang <ja\|en>` | 見出し、図表のキャプション、注記の言語。既定は `en` です |
 
 ```console
@@ -942,6 +945,18 @@ $ fune geometry export --out exports/geometry.json
 | `--configuration <ID>` | この形態の配置で書き出します。省くと部品自身の姿勢を使います |
 
 形式は仮の版です。[形状データの書き出し](../geometry.md)で説明しています。
+
+## 部品の実際の形を見せる
+
+設計の `shapes/` に GLB ファイルを置き、部品にその名前を書きます。配置のページは、箱の代わりにその形を描きます。
+
+```bash
+fune geometry shape stt.glb                                 # check shapes/stt.glb
+fune set STT.shape_file stt.glb
+fune set STT.shape_file_rotation "0 0 90 deg"               # only if its axes differ from the part's
+```
+
+解析はこのファイルを使いません。決まりは[モデルの文書](../model.md)の「形状ファイル」にあります。
 
 ## データセット
 
@@ -1140,6 +1155,7 @@ GUI を起動します。`fune gui` はプロジェクトでローカルの Web 
 | `fune budget mass\|power\|data` | バジェット（`--case`、`--ops`） |
 | `fune report export` | Typst 文書向けの報告書の表と図（`--out`、`--case`、`--item`、`--lang`） |
 | `fune geometry export` | 外部ツール向けの部品の形状データの JSON（`--out`、`--configuration`） |
+| `fune geometry shape <FILE>` | `shapes/` の形状ファイルを確かめる。`--out` で写す |
 | `fune data status\|fetch\|space-weather` | 外部データ（天体暦、宇宙天気、放射線データ） |
 | `fune self-update` | このバイナリを最新のリリースで置き換えます（`--check`、`--version`） |
 | `fune skill show\|install` | `fune` の使い方を AI エージェントに教える指示文を表示、インストールします |
