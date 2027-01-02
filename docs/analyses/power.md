@@ -1,6 +1,6 @@
 # Power analyses
 
-The power analyses answer five questions in concept design. How much electrical load does each operating mode draw? How much power do the solar panels produce, in sunlight and over a whole orbit? Does the battery stay within its allowed depth of discharge? How large must the array and the battery be? Does the drive of a paddle that follows the Sun have enough power and life?
+The power analyses answer the questions of concept design about power. How much electrical load does each operating mode draw? How much power do the solar panels produce, in sunlight and over a whole orbit? Does the battery stay within its allowed depth of discharge? How large must the array and the battery be? Does the drive of a paddle that follows the Sun have enough power and life?
 
 | ID | Purpose | Main inputs | Main outputs |
 |---|---|---|---|
