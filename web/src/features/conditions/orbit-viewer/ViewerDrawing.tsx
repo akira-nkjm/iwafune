@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import type { OrbitView, OrbitViewFrame } from "@/api/types";
 import { useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
+import { inertialAxes } from "./axis-ends";
 import { type Fit, fitKey } from "./fit";
 import { GroundTrackMap } from "./GroundTrackMap";
 import { coastSegments } from "./graticule";
@@ -171,6 +172,7 @@ function Space({
           overlays,
         )}
         coastline={coast}
+        axes={inertialAxes(m)}
       />
     </section>
   );

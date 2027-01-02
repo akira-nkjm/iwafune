@@ -205,6 +205,21 @@ export const conditionsJa = {
         caption:
           "慣性系: J2000 平均赤道の座標です。+x は春分点の向きで、x–y 平面が地球の赤道面に平行です。x と y は同じ縮尺です。",
       },
+      axes: {
+        equinox: "春分点",
+        equinoxNote: "+x: 春分点の向き（J2000）",
+        north: "北",
+        earthNorthNote: "+z: 地球の北極の向き（J2000 平均赤道の法線）",
+        eclipticNorth: "黄道北",
+        eclipticNorthNote: "+z: 黄道面の北（J2000 平均黄道の法線）",
+        anti: (name: string) => `反${name}`,
+        towardNote: (name: string) => `${name}の向き`,
+        awayNote: (name: string) => `${name}の反対の向き`,
+        motion: "公転",
+        motionNote: (name: string) => `+y: ${name}が公転で進む向き`,
+        orbitNorthNote: (name: string) => `+z: ${name}の公転面の北（地球の北極の向きではない）`,
+        lookFrom: (note: string) => `${note}。押すとこの側から見る`,
+      },
       repeats: "周期的な軌道なので、1 周分を表示します（フェーズの間、同じ軌道が繰り返されます）。",
       coarse: (phase: string, turn: string) =>
         `${phase}: 周回が多いので、点の間隔を中心から見た角で約 ${turn} に広げて描いています。線は実際の軌道より角ばります。`,

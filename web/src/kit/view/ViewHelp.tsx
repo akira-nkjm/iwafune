@@ -3,15 +3,15 @@ import { useT } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
 import { ViewButton } from "./ViewToolbar";
 
-/** 視点操作の帯に置く「?」。押すと、この画面のトラックパッドとマウスの操作を一覧する（キーボードで開閉できる）。`view` は図・3D・平面の図（軌道）のどれか */
-export function ViewHelp({ view }: { view: "diagram" | "3d" | "plane" }) {
+/** 視点操作の帯に置く「?」。押すと、この画面のトラックパッドとマウスの操作を一覧する（キーボードで開閉できる）。`view` は図・3D（ビューキューブつき）・3D（座標系の軸つき）・平面の図（軌道）のどれか */
+export function ViewHelp({ view }: { view: "diagram" | "3d" | "3d-axes" | "plane" }) {
   const L = useT().common.viewHelp;
   const rows =
-    view === "3d"
+    view === "3d" || view === "3d-axes"
       ? [
           { action: L.zoom, how: L.zoom3dHow },
           { action: L.pan, how: L.pan3dHow },
-          { action: L.rotate, how: L.rotateHow },
+          { action: L.rotate, how: view === "3d" ? L.rotateHow : L.rotateAxesHow },
           { action: L.fit, how: L.fit3dHow },
         ]
       : [

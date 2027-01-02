@@ -3,6 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { type ComponentProps, type ReactNode, useCallback, useReducer, useState } from "react";
 import { useT } from "@/i18n";
 import { useHex } from "@/lib/theme";
+import { type AxisEnds, AxisGizmo } from "./AxisGizmo";
 import { CameraMover, type RollRequest, type ViewRequest } from "./CameraMover";
 import { FreeOrbit } from "./FreeOrbit";
 import type { FocusRequest, V3 } from "./types";
@@ -48,6 +49,7 @@ export function SceneShell({
   focus = null,
   content = "",
   gizmo = true,
+  axes,
   onPointerDown,
   onPointerMissed,
   behind,
@@ -67,6 +69,8 @@ export function SceneShell({
   content?: string;
   /** 画面隅のビューキューブを出すか */
   gizmo?: boolean;
+  /** 画面隅に、ビューキューブ（機体の面）の代わりに出す座標系の軸と、その先を押すと何が起きるかの文 */
+  axes?: { ends: AxisEnds; label: (note: string) => string };
   onPointerDown?: ComponentProps<typeof Canvas>["onPointerDown"];
   onPointerMissed?: ComponentProps<typeof Canvas>["onPointerMissed"];
   behind?: ReactNode;
@@ -116,8 +120,12 @@ export function SceneShell({
       <FreeOrbit />
       <ViewInput3D request={zoom} />
       {gizmo && (
-        <GizmoHelper alignment="bottom-right" margin={[64, 64]}>
-          <ViewCube scheme={scheme} onPick={pickView} label={cubeLabel} />
+        <GizmoHelper alignment="bottom-right" margin={[axes ? 100 : 64, 64]}>
+          {axes ? (
+            <AxisGizmo scheme={scheme} axes={axes.ends} onPick={pickView} label={axes.label} />
+          ) : (
+            <ViewCube scheme={scheme} onPick={pickView} label={cubeLabel} />
+          )}
         </GizmoHelper>
       )}
     </Canvas>

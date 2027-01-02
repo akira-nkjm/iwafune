@@ -211,6 +211,22 @@ export const conditionsEn: typeof conditionsJa = {
         caption:
           "Inertial frame: the axes are the J2000 mean equator frame. +x points to the vernal equinox and the x–y plane is parallel to the Earth's equator. Both axes have the same scale.",
       },
+      axes: {
+        equinox: "Equinox",
+        equinoxNote: "+x: toward the vernal equinox (J2000)",
+        north: "North",
+        earthNorthNote: "+z: toward the Earth's north pole (normal to the J2000 mean equator)",
+        eclipticNorth: "Ecl. north",
+        eclipticNorthNote: "+z: north of the ecliptic plane (normal to the J2000 mean ecliptic)",
+        anti: (name: string) => `Anti-${name}`,
+        towardNote: (name: string) => `Toward the ${name}`,
+        awayNote: (name: string) => `Away from the ${name}`,
+        motion: "Motion",
+        motionNote: (name: string) => `+y: the way the ${name} moves along its orbit`,
+        orbitNorthNote: (name: string) =>
+          `+z: north of the orbital plane of the ${name} (not the Earth's north pole)`,
+        lookFrom: (note: string) => `${note}. Click to look from this side`,
+      },
       repeats:
         "The orbit is periodic, so one revolution is shown (the same orbit repeats through the phase).",
       coarse: (phase: string, turn: string) =>

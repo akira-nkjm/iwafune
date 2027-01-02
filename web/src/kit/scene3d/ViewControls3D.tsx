@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useT } from "@/i18n";
 import { ViewHelp } from "@/kit/view/ViewHelp";
 import { ViewButton, ViewCorner, ViewToolbar } from "@/kit/view/ViewToolbar";
+import { cn } from "@/lib/cn";
 import { NOTCH_ZOOM_STEP } from "@/lib/wheel-input";
 
 /**
@@ -13,6 +14,7 @@ export function ViewControls3D({
   onRoll,
   onHome,
   cube = true,
+  axes = false,
   before,
 }: {
   /** 画面の中心へ向けた拡大率（>1 で拡大）を渡す */
@@ -20,8 +22,10 @@ export function ViewControls3D({
   /** 視線を軸に画面を 1 刻み回す（1 = 時計回り、−1 = 反時計回り。角は見ている向きで決まる） */
   onRoll: (turn: 1 | -1) => void;
   onHome: () => void;
-  /** ビューキューブを出しているか */
+  /** 右下にビューキューブか座標系の軸を出しているか */
   cube?: boolean;
+  /** 右下に出しているのが座標系の軸か（名前の分だけ高い） */
+  axes?: boolean;
   /** 右上の帯の左に置くもの（図の範囲の選択など） */
   before?: ReactNode;
 }) {
@@ -39,14 +43,17 @@ export function ViewControls3D({
           <ViewButton label={L.home} onClick={onHome}>
             <House size={14} aria-hidden />
           </ViewButton>
-          <ViewHelp view="3d" />
+          <ViewHelp view={axes ? "3d-axes" : "3d"} />
         </ViewToolbar>
       </ViewCorner>
       {cube && (
-        // ビューキューブ（右下、中心が端から 64 px、対角の半分が約 52 px）の右上
+        // ビューキューブ（右下、中心が端から 64 px、対角の半分が約 52 px）か、座標系の軸（中心が下から 64 px、名前まで約 60 px）の右上
         <div
           data-testid="view-cube-controls"
-          className="absolute right-2 bottom-[112px] flex items-center"
+          className={cn(
+            "absolute right-2 flex items-center",
+            axes ? "bottom-[132px]" : "bottom-[112px]",
+          )}
         >
           <ViewButton label={L.rollLeft} onClick={() => onRoll(-1)}>
             <RotateCcw size={15} aria-hidden />

@@ -267,6 +267,20 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   await expect(names.filter({ hasText: "Moon" })).toHaveCount(1);
   await expect(names.filter({ hasText: "Earth" })).toHaveCount(1);
 
+  // 右下は機体の面のキューブではなく、座標系の軸。載せると向きを説明する（北は公転面の北）。
+  const scene = gui.main.getByTestId("orbit-3d");
+  const box = await scene.boundingBox();
+  if (!box) throw new Error("the scene has no box");
+  await expect(async () => {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width - 101, box.y + box.height - 64 - 33);
+    await expect(scene.locator("canvas")).toHaveAttribute(
+      "title",
+      /north of the orbital plane of the Earth/,
+      { timeout: 1000 },
+    );
+  }).toPass({ timeout: 15_000 });
+
   // 3D・地上軌跡に戻せる。
   await gui.main.getByRole("radio", { name: "Ground track" }).click();
   await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
