@@ -1,6 +1,7 @@
 //! 部品の関節 `[joint]` の検査: 正しい関節は情報 `joint.scope` だけ、零の軸・`track` の欠け・軸と平行な `track`・
 //! 範囲の順・範囲の外の固定角・角度でない単位は誤り、使わない欄は警告。
-use fune_model::design::{Joint, JointLaw, Part};
+use fune_model::design::{Configuration, Joint, JointLaw, JointOverride, Mode, Part};
+use fune_model::id::Id;
 use fune_model::value::{Quantity, RangeValue, Vector3};
 use fune_model::{Design, Severity, check};
 
@@ -78,6 +79,25 @@ fn the_axis_and_the_tracked_direction_are_checked() {
 }
 
 #[test]
+fn the_drive_rate_limit_is_checked() {
+    let with = |value: f64, unit: &str| {
+        found(Joint {
+            max_rate: Some(Quantity::new(value, unit)),
+            ..tracking()
+        })
+    };
+    assert!(only_scope(&with(0.5, "deg/s")));
+    for value in [0.0, -1.0, f64::INFINITY] {
+        assert!(has(
+            &with(value, "deg/s"),
+            "joint.max_rate",
+            Severity::Error
+        ));
+    }
+    assert!(has(&with(1.0, "deg"), "unit.dimension", Severity::Error));
+}
+
+#[test]
 fn the_range_and_the_angle_are_checked() {
     let mut j = tracking();
     j.range = Some(degrees(10.0, 10.0));
@@ -133,4 +153,78 @@ fn keys_the_law_does_not_use_are_warnings() {
     let mut j = Joint::new(Vector3::unitless(0.0, 0.0, 1.0), JointLaw::Fixed);
     j.track = Some(Vector3::unitless(1.0, 0.0, 0.0));
     assert!(has(&found(j), "joint.unused", Severity::Warning));
+}
+
+/// `SAP`（追尾、±90°）と関節の無い `BOX` を持つ設計の、モード `SAFE` と形態 `STOWED` に同じ上書きを書いたときの、情報でない診断。
+fn found_overrides(part: &str, over: JointOverride) -> Vec<(String, Severity, String)> {
+    let mut design = Design::default();
+    let mut sap = Part::new("SAP");
+    sap.joint = Some(Joint {
+        range: Some(degrees(-90.0, 90.0)),
+        ..tracking()
+    });
+    for p in [sap, Part::new("BOX")] {
+        design.parts.insert(p.id.clone(), p);
+    }
+    let mut mode = Mode {
+        id: Id::new("SAFE"),
+        ..Mode::default()
+    };
+    mode.joint.insert(Id::new(part), over.clone());
+    design.modes.insert(mode.id.clone(), mode);
+    let mut stowed = Configuration {
+        id: Id::new("STOWED"),
+        ..Configuration::default()
+    };
+    stowed.joint.insert(Id::new(part), over);
+    design.configurations.insert(stowed.id.clone(), stowed);
+    check(&design)
+        .into_iter()
+        .filter(|d| d.severity != Severity::Info)
+        .filter(|d| {
+            ["joint.", "unit.", "ref."]
+                .iter()
+                .any(|p| d.code.starts_with(p))
+        })
+        .map(|d| (d.code, d.severity, format!("{:?}", d.target)))
+        .collect()
+}
+
+/// 上書きも部品の則と同じ検査を通る（範囲と軸は部品のもの）。誤りは書いた場所ごとに 1 つずつ、そのモードと形態を指す。
+#[test]
+fn overrides_are_checked_against_the_joint_of_the_part() {
+    let fixed = |deg: f64, unit: &str| JointOverride {
+        law: JointLaw::Fixed,
+        track: None,
+        angle: Some(Quantity::new(deg, unit)),
+    };
+    let track = |v: Option<Vector3>| JointOverride {
+        law: JointLaw::SunTracking,
+        track: v,
+        angle: None,
+    };
+    let ok = track(Some(Vector3::unitless(-1.0, 0.0, 0.0)));
+    assert!(found_overrides("SAP", ok).is_empty());
+    assert!(found_overrides("SAP", fixed(90.0, "deg")).is_empty());
+    let parallel = Some(Vector3::unitless(0.0, 1.0, 0.0));
+    for (part, over, code) in [
+        ("SAP", fixed(91.0, "deg"), "joint.angle_range"),
+        ("SAP", fixed(1.0, "kg"), "unit.dimension"),
+        ("SAP", track(None), "joint.track_missing"),
+        ("SAP", track(parallel), "joint.track_parallel"),
+        ("BOX", fixed(0.0, "deg"), "joint.override"),
+        ("NOPE", fixed(0.0, "deg"), "ref.part"),
+    ] {
+        let found = found_overrides(part, over);
+        assert_eq!(found.len(), 2, "{part}: {found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|(c, s, _)| c == code && *s == Severity::Error),
+            "{found:?}"
+        );
+        for place in ["SAFE", "STOWED"] {
+            assert!(found.iter().any(|f| f.2.contains(place)), "{found:?}");
+        }
+    }
 }

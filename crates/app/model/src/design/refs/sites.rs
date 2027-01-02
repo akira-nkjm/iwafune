@@ -65,6 +65,10 @@ pub enum RefSite {
     ModeRow { mode: String },
     /// 形態の姿勢の行（`configurations/<形態>.toml` の `[pose]` のキー）
     ConfigurationPose { configuration: String },
+    /// モードの関節の則の行（`modes/<モード>.toml` の `[joint]` のキー）
+    ModeJoint { mode: String },
+    /// 形態の関節の則の行（`configurations/<形態>.toml` の `[joint]` のキー）
+    ConfigurationJoint { configuration: String },
     /// ネットの供給元・マスター（値はポートの参照 `port`）
     NetPort {
         net: String,

@@ -26,6 +26,7 @@ fn joint(id: &str, axis: Vec3, law: SolarJointLaw, parts: &[&str]) -> ThermalJoi
         axis,
         law,
         range: None,
+        max_rate: None,
         parts: parts.iter().map(|p| (*p).to_owned()).collect(),
     }
 }

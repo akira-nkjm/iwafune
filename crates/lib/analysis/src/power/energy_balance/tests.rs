@@ -66,6 +66,7 @@ fn input(panels: Vec<SolarPanel>, cases: Vec<EnergyBalanceCase>) -> EnergyBalanc
         sequence_timing: Default::default(),
         base_mode: None,
         mode_attitudes: BTreeMap::new(),
+        mode_joint_laws: BTreeMap::new(),
     }
 }
 
@@ -380,6 +381,7 @@ fn eclipse_assignment_reaches_balance_loads() {
 }
 
 mod eclipses;
+mod joint_laws;
 mod operation;
 mod page_outputs;
 mod timing;
@@ -392,15 +394,16 @@ fn profiles_are_built_once_per_attitude_law() {
     let i = input(vec![pz_panel()], vec![]);
     let profiles = Profiles::new(&i);
     let main = profiles.main().unwrap();
+    let none = JointLaws::new();
     assert!(std::rc::Rc::ptr_eq(
         &main,
-        &profiles.get(&sun_pointing_z()).unwrap()
+        &profiles.get(&sun_pointing_z(), &none).unwrap()
     ));
-    let nadir = profiles.get(&nadir_pointing_z()).unwrap();
+    let nadir = profiles.get(&nadir_pointing_z(), &none).unwrap();
     assert!(!std::rc::Rc::ptr_eq(&main, &nadir));
     assert!(std::rc::Rc::ptr_eq(
         &nadir,
-        &profiles.get(&nadir_pointing_z()).unwrap()
+        &profiles.get(&nadir_pointing_z(), &none).unwrap()
     ));
 }
 
@@ -420,6 +423,7 @@ fn a_tracking_joint_turns_the_panel_to_the_sun_like_a_panel_that_faces_it() {
         axis: Vec3::X,
         law: SolarJointLaw::SunTracking { track: Vec3::Y },
         range: None,
+        max_rate: None,
         panels: vec!["DRIVEN".to_owned()],
         motion: None,
     });

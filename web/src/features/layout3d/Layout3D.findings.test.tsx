@@ -22,7 +22,10 @@ vi.mock("@/i18n", async (original) => ({
   ...(await original<typeof import("@/i18n")>()),
   useT: () => getT(),
 }));
-vi.mock("@/api/ops", () => ({ usePlaceBody: () => ({ mutate: vi.fn() }) }));
+vi.mock("@/api/ops", () => ({
+  usePlaceBody: () => ({ mutate: vi.fn() }),
+  useAfterPartsReload: () => vi.fn(),
+}));
 vi.mock("@/features/components/detail/PlacementSection", () => ({ PlacementSection: () => null }));
 vi.mock("./LayoutBrowser", () => ({ LayoutBrowser: () => null }));
 vi.mock("./Scene3D", () => ({

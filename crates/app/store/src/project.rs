@@ -136,6 +136,7 @@ fn template_design(name: &str) -> (Project, Allocations, BudgetPolicy, Mode) {
         when: None,
         start: None,
         eclipse: Default::default(),
+        joint: Default::default(),
     };
     (project, allocations, policy, safe)
 }

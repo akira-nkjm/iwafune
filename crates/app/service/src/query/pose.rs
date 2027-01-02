@@ -129,16 +129,45 @@ pub(crate) fn body_pose_view(
     })
 }
 
-/// 部品の関節の表示（書かれたまま。文字列は `fune part joint` に打つ書き方）。
-pub(crate) fn joint_view(joint: &fune_model::design::Joint) -> crate::dto::JointView {
+/// 部品の関節の表示（書かれたまま。文字列は `fune part joint` に打つ書き方）と、形態とモードの則の上書き。関節が無ければ `None`。
+pub(crate) fn joint_view(design: &Design, part: &Part) -> Option<crate::dto::JointView> {
     use fune_model::value::{quantity_to_text, range_to_text, vector_to_text};
-    crate::dto::JointView {
+    let joint = part.joint.as_ref()?;
+    Some(crate::dto::JointView {
         law: joint.law,
         axis: vector_to_text(&joint.axis),
         track: joint.track.as_ref().map(vector_to_text),
         angle: joint.angle.as_ref().map(quantity_to_text),
         range: joint.range.as_ref().map(range_to_text),
-    }
+        max_rate: joint.max_rate.as_ref().map(quantity_to_text),
+        overrides: joint_overrides(design, part.id.as_str()),
+    })
+}
+
+/// 部品の則の上書き（効く順に、形態、モード。それぞれ ID とモードの表示の順）。
+fn joint_overrides(design: &Design, part: &str) -> Vec<crate::dto::JointOverrideView> {
+    use fune_model::design::JointOverrideSite as Site;
+    use fune_model::value::{quantity_to_text, vector_to_text};
+    let configurations = design
+        .configurations
+        .values()
+        .map(|c| (Site::Configuration(c.id.to_string()), &c.joint));
+    let modes = design
+        .ordered_modes()
+        .into_iter()
+        .map(|m| (Site::Mode(m.id.to_string()), &m.joint));
+    configurations
+        .chain(modes)
+        .filter_map(|(site, joints)| {
+            let o = joints.get(part)?;
+            Some(crate::dto::JointOverrideView {
+                site,
+                law: o.law,
+                track: o.track.as_ref().map(vector_to_text),
+                angle: o.angle.as_ref().map(quantity_to_text),
+            })
+        })
+        .collect()
 }
 
 /// 部品の取付点（名前の順。位置はそれぞれの書かれた単位）。
