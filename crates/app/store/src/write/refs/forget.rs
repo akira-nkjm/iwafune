@@ -142,6 +142,7 @@ fn forget_site(
         | RefSite::OrbitManeuver
         | RefSite::PhaseOrbitManeuver { .. }
         | RefSite::CommDataDownlink
+        | RefSite::ToolInput { .. }
         | RefSite::AcknowledgedPart { .. }
         | RefSite::AcknowledgedConfiguration { .. } => Ok(()),
     }

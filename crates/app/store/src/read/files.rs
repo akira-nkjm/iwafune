@@ -2,14 +2,14 @@
 
 use crate::error::StoreError;
 pub use crate::fileset::FileSet;
-use crate::layout::{IGNORED_DIRS, LOCK_FILE, WORK_DIR};
+use crate::layout::{self, IGNORED_DIRS, LOCK_FILE, WORK_DIR};
 use std::fs;
 use std::path::Path;
 
 /// 追跡するファイルの拡張子。
 const TRACKED_EXTENSIONS: &[&str] = &["toml", "csv"];
 
-/// プロジェクトのルートから追跡ファイルを読む（`.` で始まる名前・作業ディレクトリ・`results/` などは飛ばす）。
+/// プロジェクトのルートから追跡ファイルを読む（`.` で始まる名前・作業ディレクトリ・`results/`・追加の解析のコードなどは飛ばす）。
 /// ルートの `catalog.lock` も追跡ファイルとして読み、その commit の共有カタログのキャッシュを読み取り専用の層に読む。
 pub fn scan(root: &Path) -> Result<FileSet, StoreError> {
     scan_with(root, false)
@@ -54,6 +54,9 @@ fn walk(dir: &Path, rel: &str, set: &mut FileSet) -> Result<(), StoreError> {
         } else {
             format!("{rel}/{name}")
         };
+        if layout::is_tool_content(&child_rel) {
+            continue;
+        }
         let path = dir.join(&name);
         if is_dir {
             if rel.is_empty() && IGNORED_DIRS.contains(&name.as_str()) {

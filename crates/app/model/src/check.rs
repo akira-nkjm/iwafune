@@ -31,6 +31,7 @@ mod settings_thermal;
 mod sources;
 mod system;
 mod tables;
+mod tools;
 mod values;
 mod views;
 
@@ -80,6 +81,7 @@ pub fn check(design: &Design) -> Vec<Diagnostic> {
     let entries = design.setting_entries();
     settings::check_conditions(&mut ctx, &entries);
     settings_ground::check_ground_stations(&mut ctx, &entries);
+    tools::check_tools(&mut ctx, &entries);
     launch::check_launch(&mut ctx);
     settings_analysis::check_analysis(&mut ctx, &entries);
     moved::check_moved_settings(&mut ctx, &entries);

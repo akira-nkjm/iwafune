@@ -265,6 +265,7 @@ fn definition_user(site: &RefSite) -> Option<String> {
         }
         RefSite::KindExtends { kind } | RefSite::KindAttribute { kind } => format!("kind {kind}"),
         RefSite::AttributeFovAxis { attribute } => format!("attribute {attribute}"),
+        RefSite::ToolInput { tool, .. } => format!("tool {tool}"),
         _ => return None,
     })
 }

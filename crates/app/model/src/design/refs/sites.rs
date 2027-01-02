@@ -193,6 +193,8 @@ pub enum RefSite {
     PhaseOrbitManeuver { phase: String },
     /// 通信の解析の下りの回線（`analysis/comm.toml` の `data_downlink`）
     CommDataDownlink,
+    /// 追加の解析の入力（`tools/<解析>/tool.toml` の `[inputs]` の `input`。部品・属性・地上局・回線を名指すパス）
+    ToolInput { tool: String, input: String },
     /// 承知済みの組の部品（`analysis/structure.toml` の `[[acknowledged]]` の `index` 番目の `first` / `second`）
     AcknowledgedPart { index: usize },
     /// 承知済みの組の形態（`analysis/structure.toml` の `[[acknowledged]]` の `index` 番目の `configuration`）
