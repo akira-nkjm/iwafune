@@ -26,6 +26,9 @@ export function fitKey(
   const all = fit === "all" || current === null;
   return JSON.stringify([
     all ? "all" : "current",
-    ...(all ? enabled : [current]).map((i) => [phases[i]?.id ?? i, phases[i]?.central]),
+    // 並びだけが替わったときに視点を戻さないよう、決まった順に並べる
+    ...(all ? enabled : [current])
+      .map((i) => JSON.stringify([phases[i]?.id ?? i, phases[i]?.central]))
+      .sort(),
   ]);
 }
