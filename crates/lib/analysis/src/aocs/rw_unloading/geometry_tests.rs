@@ -51,6 +51,7 @@ fn sun_pointing_box(srp: DisturbanceSurface) -> RwUnloadingInput {
         usable_momentum_fraction: None,
         required_unload_interval: None,
         rcs: None,
+        joint_drive: None,
     }
 }
 

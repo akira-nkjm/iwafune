@@ -94,6 +94,8 @@ pub fn channel_label_about(
         K::MomentumZ => label("角運動量 z（機体）", "Momentum z (body)"),
         K::MomentumNorm => label("角運動量の大きさ", "Momentum magnitude"),
         K::WheelMomentum => label(format!("{s} の角運動量"), format!("{s} momentum")),
+        K::JointDriveMomentum => label("関節の駆動の角運動量", "Joint drive momentum"),
+        K::JointDriveTorque => label("関節の駆動の反トルク", "Joint drive reaction torque"),
         K::SunAngle => sensor_angle(s, SensorFovTarget::Sun, central),
         K::EarthLimbAngle => sensor_angle(s, SensorFovTarget::EarthLimb, central),
         K::MoonAngle => sensor_angle(s, SensorFovTarget::Moon, central),

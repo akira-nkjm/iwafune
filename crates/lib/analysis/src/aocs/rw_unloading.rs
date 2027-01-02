@@ -5,8 +5,10 @@
 //!    （刻みの間のトルクは両端の線形補間。機体の角速度による角運動量 I·ω は一定とみなして含めない）。
 //! 3. 機体座標系に直した `h(t)` をホイールの組に配る（[`super::wheels`]、擬似逆行列）。
 //! 4. 回り切った周回ごとに `H_eci` の増分（永年成分）と、そこからの直線のずれの最大（周期成分）を分ける。
-//! 5. アンロード間隔 = (永年成分の向きで蓄えられる量の最小 − 周期成分) / 1 周あたりの永年成分 × 周期。
-//! 6. スラスタ（`rcs`）があれば、1 日に溜まる永年成分を RCS で捨てる推薬と、その ΔV 換算を求める（[`rcs`]）。
+//! 5. アンロード間隔 = (永年成分の向きで蓄えられる量の最小 − 周期成分 − 関節の駆動の角運動量の最大) / 1 周あたりの永年成分 × 周期。
+//! 6. 太陽を追う関節があれば、動く部品の相対的な角運動量と駆動の反トルクをホイールの収支に入れる（[`joint_drive`]。外からのトルクでは
+//!    ないので `H_eci` には入らない）。
+//! 7. スラスタ（`rcs`）があれば、1 日に溜まる永年成分を RCS で捨てる推薬と、その ΔV 換算を求める（[`rcs`]）。
 
 use super::disturbance::{
     DisturbanceKind, DisturbanceSpacecraft, DisturbanceTorques, SurfaceValueSource,
@@ -49,6 +51,10 @@ pub struct RwUnloadingInput {
     /// RCS でのアンロード（スラスタ・重心・質量）。省略時は推薬と ΔV を求めない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rcs: Option<RwUnloadingRcsInput>,
+    /// 駆動で動く部品（太陽を追う関節が質量のある部品を動かすときだけ）。省略時は駆動の角運動量と反トルクを考えない
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_drive: Option<RwUnloadingJointInput>,
 }
 
 /// RW アンロード頻度の出力。
@@ -75,25 +81,29 @@ pub struct RwUnloadingOutput {
     pub secular_per_orbit: Qty<AngularMomentum>,
     /// 周期成分の振幅（周回ごとの永年の直線からのずれの最大）
     pub cyclic_amplitude: Qty<AngularMomentum>,
-    /// 期間中の機体の角運動量の大きさの最大
+    /// 期間中にホイールの組が持つ角運動量の大きさの最大（関節の駆動があればその分も入る）
     pub peak_momentum: Qty<AngularMomentum>,
     /// 永年成分の向きに蓄えられる量（使える割合込み、姿勢が変わる中での最小）
     pub capacity: Qty<AngularMomentum>,
-    /// アンロード間隔。永年成分が無ければ `None`、周期成分だけで容量を超えるなら 0
+    /// アンロード間隔。永年成分が無ければ `None`、周期成分（と関節の駆動の角運動量）だけで容量を超えるなら 0
     pub unload_interval: Option<Qty<Time>>,
     /// 1 日あたりのアンロード回数（永年成分が無ければ 0、間隔が 0 なら `None`）
     pub unloads_per_day: Option<f64>,
     /// 解析期間中にどれかのホイールが使える上限を超えた最初の時刻
     pub first_saturation: Option<Qty<Time>>,
     /// トルクの余裕 = 最大トルク / 必要なトルク − 1 のホイールのうち最小（[`crate::spec::ratio_margin`]）。
-    /// 擾乱が 0 なら `None`（余裕は無限大）
+    /// 必要なトルクが 0 なら `None`（余裕は無限大）
     pub min_torque_margin: Option<Fraction>,
     /// ホイール別（入力の順）
     pub wheels: Vec<RwUnloadingWheelResult>,
     /// 1 日に溜まる角運動量を RCS で捨てる推薬と ΔV 換算（入力に `rcs` があるときだけ）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rcs_unloading: Option<RwUnloadingRcs>,
-    /// 時系列: `torque:<種類>`・`torque:total`・`momentum:{x,y,z,norm}`（機体座標系）・`wheel:<id>`
+    /// 関節の駆動の角運動量と反トルク（入力に `joint_drive` があるときだけ）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub joint_drive: Option<RwUnloadingJointDrive>,
+    /// 時系列: `torque:<種類>`・`torque:total`・`torque:joint_drive`・`momentum:joint_drive`・`momentum:{x,y,z,norm}`（機体座標系）・`wheel:<id>`
     pub series: Series,
     pub checks: Vec<Check>,
 }
@@ -139,7 +149,7 @@ pub struct RwUnloadingWheelResult {
     pub peak_momentum: Qty<AngularMomentum>,
     /// 最大角運動量 × 使える割合 に対する割合
     pub momentum_utilization: Fraction,
-    /// 擾乱を打ち消すのに要るトルクの最大
+    /// 擾乱と関節の駆動の反トルクを打ち消すのに要るトルクの最大
     #[serde(serialize_with = "sat_units::typed::TorqueKind::serialize")]
     pub peak_torque: Qty<Torque>,
     /// 最大トルクに対する割合
@@ -166,7 +176,13 @@ impl Analysis for RwUnloading {
         let usable = usable_momentum_fraction(input.usable_momentum_fraction)?;
         let set = WheelSet::new(&input.wheels)?;
         let samples = timeline::build_at_orbit_boundaries(&input.timeline)?;
-        let trace = Trace::build(&model, input.timeline.orbit().central(), &set, &samples);
+        let drive = input
+            .joint_drive
+            .as_ref()
+            .map(|d| DriveTrace::build(d, &samples, input.timeline.sampling.step))
+            .transpose()?;
+        let central = input.timeline.orbit().central();
+        let trace = Trace::build(&model, central, &set, &samples, drive);
         let mut out = summarize(input, usable, &set, &samples, &trace);
         out.series.shadows = timeline::caster_windows(input.timeline.orbit(), &samples);
         if let Some(r) = &input.rcs {
@@ -196,7 +212,12 @@ fn summarize(
         .map(|w| w.max_momentum.value() * usable.value())
         .collect();
     let capacity = capacity(set, samples, secular, &limits);
-    let interval = unload_interval(secular.norm(), cyclic, capacity, period_s);
+    let joint_drive = tr.drive.as_ref().map(DriveTrace::summary);
+    let reserved = cyclic
+        + joint_drive
+            .as_ref()
+            .map_or(0.0, |d| d.peak_momentum.value());
+    let interval = unload_interval(secular.norm(), reserved, capacity, period_s);
     let wheels = wheel_results(input, tr, &limits);
     let max_utilization = wheels
         .iter()
@@ -233,6 +254,7 @@ fn summarize(
         min_torque_margin: ratio_margin(1.0, max_utilization),
         wheels,
         rcs_unloading: None,
+        joint_drive,
         series: series(input, &kinds, tr),
         checks: Vec::new(),
     };
@@ -257,9 +279,9 @@ fn capacity(set: &WheelSet, samples: &[TimelineSample], secular_eci: Vec3, limit
     if c.is_finite() { c } else { 0.0 }
 }
 
-/// アンロード間隔 [s]。永年成分がほぼ 0 なら `None`、周期成分だけで容量を超えるなら 0。
-fn unload_interval(secular: f64, cyclic: f64, capacity: f64, period_s: f64) -> Option<f64> {
-    let usable = capacity - cyclic;
+/// アンロード間隔 [s]。`reserved` はいつも空けておく量（周期成分と関節の駆動）。永年成分がほぼ 0 なら `None`、`reserved` だけで容量を超えるなら 0。
+fn unload_interval(secular: f64, reserved: f64, capacity: f64, period_s: f64) -> Option<f64> {
+    let usable = capacity - reserved;
     if usable <= 0.0 {
         return Some(0.0);
     }
@@ -327,10 +349,13 @@ fn nan_to_zero(v: f64) -> f64 {
     if v.is_finite() { v } else { 0.0 }
 }
 
+pub mod joint_drive;
 pub mod rcs;
 mod report;
 mod surfaces;
 mod trace;
+use joint_drive::DriveTrace;
+pub use joint_drive::{RwUnloadingJointDrive, RwUnloadingJointInput, RwUnloadingJointRate};
 pub use rcs::{RwUnloadingRcs, RwUnloadingRcsInput};
 use report::{series, verdicts};
 use trace::{Trace, secular_and_cyclic};

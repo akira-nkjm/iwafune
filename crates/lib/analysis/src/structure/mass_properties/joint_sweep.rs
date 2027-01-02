@@ -24,7 +24,7 @@ use super::{MassPropertiesItem, mass_properties};
 use crate::spec::{AnalysisError, Check, Verdict, quantity_text};
 use crate::structure::joint_range::{grid, travel};
 use sat_astro::math::joint::RigidMotion;
-use sat_astro::math::{Mat3, Quat, Vec3};
+use sat_astro::math::{Mat3, Vec3};
 use sat_units::typed::{Angle, Fraction, Length, MomentOfInertia, Qty};
 use serde::{Deserialize, Serialize};
 
@@ -173,14 +173,11 @@ fn rotated(
     items
         .iter()
         .map(|it| {
-            let mut it = it.clone();
             if it.moved_by.contains(&joint.id) {
-                let (position, orientation) =
-                    motion.pose(it.position, it.orientation.unwrap_or(Quat::IDENTITY));
-                it.position = position;
-                it.orientation = Some(orientation);
+                it.moved(&motion)
+            } else {
+                it.clone()
             }
-            it
         })
         .collect()
 }

@@ -61,3 +61,35 @@ fn written_areas_and_offsets_leave_the_joints_out() {
     aocs.cp_offset_srp = Some(offset);
     assert!(input(&design).spacecraft.geometry.is_none());
 }
+
+/// 駆動の反作用の入力（#859）は、追尾の関節が質量のある部品を動かすときだけ。部品は書かれた姿勢で全部渡り、
+/// 角度を固定した関節や、関節の無い設計では渡さない。
+#[test]
+fn the_drive_reaction_needs_a_tracking_joint() {
+    let design = demo();
+    let drive = input(&design).joint_drive.expect("SAP_PY tracks the Sun");
+    assert_eq!(drive.joints.len(), 1);
+    assert!(drive.joints[0].parts.iter().any(|p| p == "SAP_PY"));
+    let moving: Vec<&str> = drive
+        .items
+        .iter()
+        .filter(|it| !it.moved_by.is_empty())
+        .map(|it| it.id.as_str())
+        .collect();
+    assert!(moving.contains(&"SAP_PY"), "{moving:?}");
+    assert!(moving.len() < drive.items.len());
+
+    let mut fixed = design.clone();
+    let mut still = design;
+    for part in fixed.parts.values_mut() {
+        if let Some(joint) = &mut part.joint {
+            joint.law = fune_model::design::JointLaw::Fixed;
+            joint.track = None;
+        }
+    }
+    for part in still.parts.values_mut() {
+        part.joint = None;
+    }
+    assert!(input(&fixed).joint_drive.is_none());
+    assert!(input(&still).joint_drive.is_none());
+}

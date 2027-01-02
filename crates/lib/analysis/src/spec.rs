@@ -190,6 +190,10 @@ pub enum ChannelKind {
     MomentumNorm,
     /// ホイール 1 台の角運動量（`subject` はホイール）
     WheelMomentum,
+    /// 関節の駆動で動く部品の、機体に対する角運動量の大きさ
+    JointDriveMomentum,
+    /// 関節の駆動の反トルクの大きさ（角運動量の変化）
+    JointDriveTorque,
     /// センサの視線と太陽のなす角（`subject` はセンサ）
     SunAngle,
     /// センサの視線と地球の縁のなす角

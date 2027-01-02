@@ -82,6 +82,7 @@ fn rw_input(rcs: Option<Vec<Thruster>>) -> RwUnloadingInput {
             center_of_mass: Vec3::ZERO,
             mass: Qty::from_raw(MASS),
         }),
+        joint_drive: None,
     }
 }
 
