@@ -9,8 +9,10 @@ import type { PathLayer } from "./ViewerScene";
 import {
   bodiesOf,
   bodyOf,
+  currentLast,
   eclipseAt,
   eclipseLinesTrack,
+  isMuted,
   type LonLat,
   missionTime,
   orbitLayers,
@@ -34,13 +36,14 @@ export function pathLayers(
   view: OrbitView,
   enabled: readonly number[],
   radius: number,
+  current: number | null,
 ): PathLayer[] {
   const k = 1 / radius;
   const paths = enabled.flatMap((index) => {
     const path = view.phases[index]?.path;
     return path ? [{ index, path }] : [];
   });
-  return orbitLayers(paths, view.eclipses, (points) => scale3(points, k));
+  return orbitLayers(paths, view.eclipses, (points) => scale3(points, k), current);
 }
 
 /** 地上軌跡の層（描く区間ごと。軌跡の無い区間は出さない） */
@@ -48,14 +51,20 @@ export function trackLayers(
   view: OrbitView,
   enabled: readonly number[],
   showStations: boolean,
+  current: number | null,
 ): TrackLayer[] {
-  return enabled.flatMap((index) => {
+  const order = currentLast(
+    enabled.map((index) => ({ index })),
+    current,
+  );
+  return order.flatMap(({ index }) => {
     const phase = view.phases[index];
     const track = phase?.ground_track;
     if (!track) return [];
     return [
       {
         index,
+        muted: isMuted(index, current),
         tone: phaseTone(index),
         segments: track.segments as LonLat[][],
         eclipses: eclipseLinesTrack(track, view.eclipses, index),

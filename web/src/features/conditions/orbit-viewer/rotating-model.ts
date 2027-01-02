@@ -18,10 +18,11 @@ import { type EarthView, missionTime, type Vec3, vecAt } from "./view-model";
 /** 平面の点（回転座標系の x, y [m]） */
 export type Pt = [number, number];
 
-/** 見方の選び方: 3D・地上軌跡・回転座標系（どの座標系かは別の状態）・日心（太陽が中心のフレーム） */
-export type ViewMode = EarthView | "rotating" | "heliocentric";
+/** 座標系の選び方: 慣性系（API の見方 `space`）・地上軌跡・回転座標系（`index` は `OrbitView::rotating_frames` の添字）・日心（太陽が中心のフレーム） */
+export type FrameChoice =
+  { kind: EarthView | "heliocentric" } | { kind: "rotating"; index: number };
 
-/** 平面の図の見方の描き方（回転座標系・日心）: x–y 平面への射影、または 3D */
+/** 描き方（地上軌跡のほか）: x–y 平面への射影、または 3D */
 export type PlaneDim = "plane" | "3d";
 
 /** このフレーム（中心天体）で見せる回転座標系の添字（`view.rotating_frames` の中。原点が中心天体で、フレームの区間を含むもの） */
