@@ -117,16 +117,23 @@ test("the orbit viewer lists the phases, switches to the ground track and moves 
   await slider.fill(String(target));
   await expect(readout.getByTestId("viewer-visible-stations")).toContainText(station.name);
   await expect(map.getByTestId("station-visibility").locator("polyline").first()).toBeVisible();
-  const footprint = gui.main.getByRole("switch", { name: "Visibility footprint" });
+  // 図に出すもののメニューは、選んでも閉じないので続けて切り替えられる。
+  await gui.main.getByRole("button", { name: "Show in the drawing" }).click();
+  const footprint = page.getByRole("menuitemcheckbox", { name: "Visibility footprint" });
   await expect(footprint).not.toBeChecked();
   await footprint.click();
+  await page.getByRole("menuitemcheckbox", { name: "Stations and visibility" }).click();
+  // メニューが開いている間、図は支援技術から隠れる（役割で引けない）ので、閉じてから確かめる。
+  await page.keyboard.press("Escape");
   await expect(map.getByTestId("visibility-footprint").first()).toBeVisible();
-  await gui.main.getByRole("switch", { name: "Stations and visibility" }).click();
   await expect(map.getByTestId("station-visibility")).toHaveCount(0);
 
-  // 3D に戻せる。
-  await gui.main.getByRole("radio", { name: "3D", exact: true }).click();
+  // 慣性系の 3D に戻し、同じ座標系を平面でも描ける。
+  await gui.main.getByRole("radio", { name: "Inertial", exact: true }).click();
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible();
+  await gui.main.getByRole("radio", { name: "Plane", exact: true }).click();
+  await expect(gui.main.getByTestId("inertial-plane")).toBeVisible();
+  await expect(gui.main.getByTestId("inertial-satellite")).toBeVisible();
 });
 
 // デモは地球まわりの軌道だけなので、太陽–地球の回転座標系が 1 つ出る。切り替えて平面と 3D で描く。
@@ -197,7 +204,7 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   await expect.poll(() => new URL(page.url()).pathname).toBe("/conditions/orbit/viewer");
   await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
 
-  await gui.main.getByRole("radio", { name: "Rotating frame", exact: true }).click();
+  await gui.main.getByRole("radio", { name: "Sun–Earth fixed", exact: true }).click();
   const plane = gui.main.getByTestId("rotating-plane");
   await expect(plane).toBeVisible(loaded);
   // 描く区間の軌跡・原点・太陽の向き・衛星。軸は x と y。
@@ -208,8 +215,14 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   await expect(gui.main.getByTestId("rotating-caption")).toContainText("−x");
   // 周期的な軌道は 1 周期だけの注記。
   await expect(gui.main.getByTestId("rotating-one-period")).toBeVisible();
-  // 月の軌道も収める窓にできる。
-  await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
+  // 月の軌道を図に出すと、窓もその軌道を収める。
+  await expect(plane.getByTestId("rotating-ring")).toHaveCount(0);
+  const moonOrbit = async () => {
+    await gui.main.getByRole("button", { name: "Show in the drawing" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Orbit of the Moon" }).click();
+    await page.keyboard.press("Escape");
+  };
+  await moonOrbit();
   await expect(plane.getByTestId("rotating-ring")).toBeVisible();
 
   // 月は時刻の位置に描き、窓の中にあるので名前が出る。
@@ -239,14 +252,14 @@ test("the orbit viewer draws the Sun-Earth rotating frame as a plane and in 3D",
   // 拡大したまま図の範囲を替えて戻すと、前の拡大ではなく合わせた窓になる。
   await gui.main.getByRole("button", { name: "Zoom in", exact: true }).click();
   await expect(home).toBeEnabled();
-  await gui.main.getByRole("radio", { name: "Fit to the trajectory" }).click();
+  await moonOrbit();
   await expect(home).toBeDisabled();
-  await gui.main.getByRole("radio", { name: "Include the orbit of the companion" }).click();
+  await moonOrbit();
   await expect(home).toBeDisabled();
   await expect(satellite).toHaveAttribute("cx", `${x0}`);
 
   // 同じ座標系を 3D で。
-  await gui.main.getByRole("radio", { name: "3D", exact: true }).last().click();
+  await gui.main.getByRole("radio", { name: "3D", exact: true }).click();
   await expect(gui.main.getByTestId("orbit-3d").locator("canvas")).toBeVisible(loaded);
   await expect(plane).toHaveCount(0);
   const names = gui.main.getByTestId("orbit-3d").getByTestId("scene-name");
@@ -349,7 +362,7 @@ for (const width of [1400, 900]) {
     await gui.main.getByRole("radio", { name: "Ground track" }).click();
     await expect(gui.main.getByTestId("ground-track-map")).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-    await gui.main.getByRole("radio", { name: "Rotating frame", exact: true }).click();
+    await gui.main.getByRole("radio", { name: "Sun–Earth fixed", exact: true }).click();
     await expect(gui.main.getByTestId("rotating-plane")).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
@@ -368,9 +381,9 @@ for (const [width, height] of [
     await gui.main.getByRole("link", { name: "Viewer", exact: true }).click();
     await expect(gui.main.getByRole("list", { name: "Phases" })).toBeVisible(loaded);
     for (const [view, drawing] of [
-      ["3D", "orbit-3d"],
+      ["Inertial", "orbit-3d"],
       ["Ground track", "ground-track-map"],
-      ["Rotating frame", "rotating-plane"],
+      ["Sun–Earth fixed", "rotating-plane"],
     ] as const) {
       await gui.main.getByRole("radio", { name: view, exact: true }).first().click();
       // スクロールせずに、図の全体と、再生・スライダーが見える

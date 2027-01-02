@@ -218,14 +218,19 @@ export function eclipseLines3d(
     .filter((l) => l.points.length >= 2);
 }
 
-/** 選んだ区間の順で軌道の層を作り、蝕の両端を補間してから軌道と同じ座標に写す */
+/**
+ * 描く区間の軌道の層を作り、蝕の両端を補間してから軌道と同じ座標に写す。時刻を動かす区間 `current` のほかは控えめに描く
+ * （`muted`）ことにし、`current` をほかの線に隠れないよう最後に置く。
+ */
 export function orbitLayers<P>(
   paths: readonly { index: number; path: OrbitViewPath }[],
   eclipses: readonly OrbitViewEclipse[],
   transform: (points: readonly Vec3[]) => P[],
+  current: number | null,
 ) {
-  return paths.map(({ index, path }) => ({
+  return currentLast(paths, current).map(({ index, path }) => ({
     index,
+    muted: isMuted(index, current),
     tone: phaseTone(index),
     points: transform(path.position_m),
     eclipses: eclipseLines3d(path, eclipses, index).map(({ kind, points }) => ({
@@ -233,6 +238,19 @@ export function orbitLayers<P>(
       points: transform(points),
     })),
   }));
+}
+
+/** 時刻を動かす区間でないので、細く淡く描くか */
+export function isMuted(index: number, current: number | null): boolean {
+  return current !== null && index !== current;
+}
+
+/** 並びはそのまま、時刻を動かす区間だけを最後（いちばん上）に置く */
+export function currentLast<T extends { index: number }>(
+  items: readonly T[],
+  current: number | null,
+): T[] {
+  return [...items.filter((x) => x.index !== current), ...items.filter((x) => x.index === current)];
 }
 
 /** 区間 `phase` の蝕の区間を、地上軌跡の上の線にする（線分は日付変更線で分かれているので、線分ごとに切り出す） */

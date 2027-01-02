@@ -1,165 +1,81 @@
-import { useMemo } from "react";
-import type { OrbitView, OrbitViewFrame, OrbitViewRotatingFrame } from "@/api/types";
-import { localized, useT } from "@/i18n";
+import { type ReactNode, useMemo } from "react";
+import type { OrbitView, OrbitViewFrame } from "@/api/types";
+import { useT } from "@/i18n";
 import { Empty } from "@/kit/feedback/Empty";
-import { Segmented } from "@/kit/selection/Segmented";
+import { type Fit, fitKey } from "./fit";
 import { GroundTrackMap } from "./GroundTrackMap";
 import { coastSegments } from "./graticule";
 import { HeliocentricDrawing } from "./HeliocentricDrawing";
+import { InertialPlane } from "./InertialPlane";
 import { LazySpaceView } from "./LazySpaceView";
 import { footprintsAt, type OverlayOptions, surfaceAt } from "./overlay-model";
 import { RotatingDrawing } from "./RotatingDrawing";
-import type { PlaneDim, ViewMode } from "./rotating-model";
+import type { FrameChoice, PlaneDim } from "./rotating-model";
 import { sceneExtent } from "./view-model";
 import { pathLayers, pointAt, satelliteAt, sunAt, trackLayers } from "./viewer-data";
 
-/** 見方の切り替えの文字 */
-export function modeLabel(
-  v: ViewMode,
-  m: {
-    view3d: string;
-    viewTrack: string;
-    rotating: { view: string };
-    helio: { view: string };
-  },
-) {
-  if (v === "space") return m.view3d;
-  if (v === "rotating") return m.rotating.view;
-  return v === "heliocentric" ? m.helio.view : m.viewTrack;
+/** 図に出すものの選択 */
+export interface ShownOptions extends OverlayOptions {
+  /** 原点のまわりを回る天体の軌道（回転座標系。入れると図にも収める） */
+  companion: boolean;
 }
 
-/** 回転座標系の見方の操作: 座標系の選び（2 つ以上あるとき）と、描き方（x–y 平面か 3D） */
-export function RotatingControls({
-  view,
-  indices,
-  selected,
-  onPick,
-  dim,
-  onDim,
-}: {
-  view: OrbitView;
-  indices: readonly number[];
-  selected: number | undefined;
-  onPick: (i: number) => void;
-  dim: PlaneDim;
-  onDim: (d: PlaneDim) => void;
-}) {
-  const m = useT().conditions.viewer;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {indices.length > 1 && (
-        <Segmented
-          size="sm"
-          label={m.rotating.frames}
-          value={selected === undefined ? null : `${selected}`}
-          options={indices.map((i) => {
-            const name = view.rotating_frames[i]?.name;
-            return { value: `${i}`, label: name ? localized(name.label, name.label_en) : `${i}` };
-          })}
-          onChange={(v) => onPick(Number.parseInt(v, 10))}
-        />
-      )}
-      <Segmented
-        size="sm"
-        label={m.rotating.dims}
-        value={dim}
-        options={[
-          { value: "plane", label: m.rotating.dimPlane },
-          { value: "3d", label: m.view3d },
-        ]}
-        onChange={onDim}
-      />
-    </div>
-  );
-}
-
-/** 日心の見方の操作: 描き方（黄道面の平面か 3D） */
-export function HelioControls({ dim, onDim }: { dim: PlaneDim; onDim: (d: PlaneDim) => void }) {
-  const m = useT().conditions.viewer;
-  return (
-    <Segmented
-      size="sm"
-      label={m.helio.dims}
-      value={dim}
-      options={[
-        { value: "plane", label: m.helio.dimPlane },
-        { value: "3d", label: m.view3d },
-      ]}
-      onChange={onDim}
-    />
-  );
-}
-
-/** 描画の領域: 3D・地上軌跡・回転座標系・日心。縦の flex の中で残りの高さを使う。描くフェーズが無ければ案内 */
+/** 描画の領域: 慣性系・回転座標系・日心（それぞれ平面か 3D）と地上軌跡。縦の flex の中で残りの高さを使う。描くフェーズが無ければ案内 */
 export function Drawing({
   view,
   frame,
-  mode,
+  choice,
+  dim,
   enabled,
   current,
   t,
   radius,
-  rotating,
-  planeDim,
-  overlays,
+  fit,
+  shown,
+  tools,
 }: {
   view: OrbitView;
   frame: OrbitViewFrame;
-  mode: ViewMode | undefined;
+  choice: FrameChoice | undefined;
+  dim: PlaneDim;
   enabled: readonly number[];
   current: number | null;
   t: number;
   radius: number | null;
-  rotating: OrbitViewRotatingFrame | undefined;
-  planeDim: PlaneDim;
-  overlays: OverlayOptions;
+  /** 縮尺を合わせる相手 */
+  fit: Fit;
+  shown: ShownOptions;
+  /** 図の右上の、視点の操作の帯の隣に置くもの */
+  tools?: ReactNode;
 }) {
   const m = useT().conditions.viewer;
-  if (enabled.length === 0 || mode === undefined)
+  if (enabled.length === 0 || choice === undefined)
     return <Empty className="rounded-control border border-line">{m.nothingShown}</Empty>;
-  if (mode === "rotating")
+  const common = { view, enabled, current, t };
+  if (choice.kind === "rotating") {
+    const rotating = view.rotating_frames[choice.index];
     return rotating ? (
       <RotatingDrawing
-        view={view}
+        {...common}
         frame={rotating}
-        enabled={enabled}
-        current={current}
-        t={t}
-        dim={planeDim}
+        dim={dim}
+        fit={fit}
+        companion={shown.companion}
+        tools={tools}
       />
     ) : null;
-  if (mode === "heliocentric")
+  }
+  if (choice.kind === "heliocentric")
+    return <HeliocentricDrawing {...common} frame={frame} dim={dim} fit={fit} tools={tools} />;
+  if (choice.kind === "ground_track") return <Track {...common} frame={frame} overlays={shown} />;
+  if (dim === "plane")
     return (
-      <HeliocentricDrawing
-        view={view}
-        frame={frame}
-        enabled={enabled}
-        current={current}
-        t={t}
-        dim={planeDim}
-      />
-    );
-  if (mode === "ground_track")
-    return (
-      <Track
-        view={view}
-        frame={frame}
-        enabled={enabled}
-        current={current}
-        t={t}
-        overlays={overlays}
-      />
+      <div className="min-h-0 flex-1 overflow-hidden rounded-control border border-line">
+        <InertialPlane {...common} frame={frame} fit={fit} tools={tools} />
+      </div>
     );
   return radius === null ? null : (
-    <Space
-      view={view}
-      frame={frame}
-      enabled={enabled}
-      current={current}
-      t={t}
-      radius={radius}
-      overlays={overlays}
-    />
+    <Space {...common} frame={frame} radius={radius} fit={fit} overlays={shown} tools={tools} />
   );
 }
 
@@ -180,8 +96,8 @@ function Track({
 }) {
   const showStations = overlays.stations;
   const layers = useMemo(
-    () => trackLayers(view, enabled, showStations),
-    [view, enabled, showStations],
+    () => trackLayers(view, enabled, showStations, current),
+    [view, enabled, showStations, current],
   );
   const phase = current === null ? undefined : view.phases[current];
   const stations = showStations && phase?.earth_overlay ? view.stations : [];
@@ -205,7 +121,9 @@ function Space({
   current,
   t,
   radius,
+  fit,
   overlays,
+  tools,
 }: {
   view: OrbitView;
   frame: OrbitViewFrame;
@@ -213,16 +131,24 @@ function Space({
   current: number | null;
   t: number;
   radius: number;
+  fit: Fit;
   overlays: OverlayOptions;
+  tools?: ReactNode;
 }) {
   const m = useT().conditions.viewer;
-  const layers = useMemo(() => pathLayers(view, enabled, radius), [view, enabled, radius]);
+  const layers = useMemo(
+    () => pathLayers(view, enabled, radius, current),
+    [view, enabled, radius, current],
+  );
   const earth = frame.central === "earth";
   const coast = useMemo(
     () => (earth ? coastSegments(view.coastline_unit_sphere) : []),
     [earth, view.coastline_unit_sphere],
   );
-  const extent = useMemo(() => sceneExtent(view, enabled, radius), [view, enabled, radius]);
+  const extent = useMemo(
+    () => sceneExtent(view, fit === "current" && current !== null ? [current] : enabled, radius),
+    [view, enabled, radius, fit, current],
+  );
   return (
     <section
       aria-label={m.scene}
@@ -232,6 +158,9 @@ function Space({
       <LazySpaceView
         layers={layers}
         extent={extent}
+        fit={fit}
+        fitKey={fitKey(fit, current, enabled)}
+        tools={tools}
         sun={current === null ? null : sunAt(view, frame, current, t)}
         satellite={current === null ? null : satelliteAt(view, current, t, radius)}
         surface={surfaceAt(

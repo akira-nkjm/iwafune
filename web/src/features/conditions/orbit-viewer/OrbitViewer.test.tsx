@@ -68,6 +68,7 @@ function render(view = orbitViewFixture, initial?: ViewerInitial): string {
 
 describe("軌道ビューアのタブ", () => {
   const m = getT().conditions.viewer;
+  const fixed = m.rotating.fixed("太陽", "地球");
 
   it("フェーズの一覧: 描ける区間は名前・種類・API の整形済みの周期・高度・期間とスイッチ、描けない区間は理由", () => {
     const html = render();
@@ -150,11 +151,11 @@ describe("軌道ビューアのタブ", () => {
     const footprint = render(orbitViewFixture, {
       mode: "ground_track",
       time: 1600,
-      footprint: true,
+      shown: { footprint: true },
     });
     expect(footprint).toContain('data-testid="visibility-footprint" d="M-600 40l1 2"');
 
-    const space = render(orbitViewFixture, { time: 1500, footprint: true });
+    const space = render(orbitViewFixture, { time: 1500, shown: { footprint: true } });
     expect(space).toContain('data-spin="6.35"');
     expect(space).toContain('data-coast="6"');
     expect(space).toContain('data-stations="1"');
@@ -192,13 +193,15 @@ describe("軌道ビューアのタブ", () => {
     expect(html).not.toContain('role="switch"');
   });
 
-  it("日心のフレームだけでも描ける: 見方の切り替えは出ず、黄道面の図が初めの表示", () => {
+  it("日心のフレームだけでも描ける: 座標系は太陽中心だけで、黄道面の図が初めの表示", () => {
     const html = render(heliocentricFixture);
     expect(html).toContain('data-testid="helio-plane"');
     expect(html).not.toContain('data-testid="orbit-3d"');
-    expect(html).not.toContain(`aria-label="${m.views}"`);
+    expect(html).toContain(`>${m.helio.view}</button>`);
+    expect(html).not.toContain(`>${m.inertial.view}</button>`);
+    expect(html).not.toContain(`>${m.viewTrack}</button>`);
     // 描き方（平面と 3D）の切り替え
-    expect(html).toContain(`aria-label="${m.helio.dims}"`);
+    expect(html).toContain(`aria-label="${m.dims}"`);
     expect(html).toContain(m.helio.caption);
   });
 
@@ -248,7 +251,7 @@ describe("軌道ビューアのタブ", () => {
   });
 
   it("日心の 3D: 軌跡・輪・印・惑星の位置・太陽の球を渡し、格子線と太陽の向きは出さない。天体の名前を添える", () => {
-    const html = render(heliocentricFixture, { planeDim: "3d", time: 500_000 });
+    const html = render(heliocentricFixture, { dim: "3d", time: 500_000 });
     expect(html).toContain('data-testid="scene-stub"');
     expect(html).toContain('data-layers="1"');
     expect(html).toContain('data-rings="2"');
@@ -272,7 +275,7 @@ describe("軌道ビューアのタブ", () => {
     const clear = render(heliocentricFixture, { time: 500_000 });
     expect(clear).toContain('data-testid="sight-line" data-blocked="false"');
     expect(clear).toContain(`data-testid="viewer-earth-sight">${m.readout.earthClear}</dd>`);
-    expect(render(heliocentricFixture, { planeDim: "3d", time: 50_000 })).toContain(
+    expect(render(heliocentricFixture, { dim: "3d", time: 50_000 })).toContain(
       'data-sight="blocked"',
     );
     // 地球のまわりの軌道には出さない
@@ -397,18 +400,18 @@ describe("軌道ビューアのタブ", () => {
 
   it("API が回転座標系を出さなければ、見方の切り替えに回転座標系は出ない", () => {
     const html = render();
-    expect(html).not.toContain(`>${m.rotating.view}</button>`);
+    expect(html).not.toContain(`>${fixed}</button>`);
   });
 
   it("API が回転座標系を出すと、3D・地上軌跡の隣に切り替えが増える（初めの表示は 3D のまま）", () => {
     const html = render(rotatingFixture);
-    expect(html).toContain(`>${m.rotating.view}</button>`);
+    expect(html).toContain(`>${fixed}</button>`);
     expect(html).toContain('data-testid="orbit-3d"');
     expect(html).not.toContain('data-testid="rotating-plane"');
   });
 
   it("選んだ回転座標系に描く区間の軌道が 1 つも無いときは、空の図でなく理由を出す", () => {
-    for (const planeDim of ["plane", "3d"] as const) {
+    for (const dim of ["plane", "3d"] as const) {
       // 描く区間はあるが、回転座標系には載っていない（API が回転座標系の `phases` に入れなかった区間）
       const [first] = rotatingFixture.phases;
       const [frame] = rotatingFixture.frames;
@@ -421,7 +424,7 @@ describe("軌道ビューアのタブ", () => {
       const html = render(bare, {
         mode: "rotating",
         enabled: [rotatingFixture.phases.length],
-        planeDim,
+        dim,
       });
       expect(html).toContain(m.rotating.noPaths);
       expect(html).not.toContain('data-testid="rotating-plane"');
@@ -443,14 +446,80 @@ describe("軌道ビューアのタブ", () => {
     // 印は名前つき（API の印の名前）
     expect(html).toContain('data-testid="rotating-mark"');
     expect(html).toContain("Departure burn");
-    // 月の輪は初めの窓（軌跡に合わせる）では図の外だが、輪の線は図に載っている（切り替えで収める）
-    expect(html).toContain('data-testid="rotating-ring"');
-    expect(html).toContain(m.rotating.fitPaths);
+    // 月の軌道は、図に出すものに入れるまで描かない
+    expect(html).not.toContain('data-testid="rotating-ring"');
     // 説明: 座標系の名前・原点・太陽が −x、1 周期だけの注記
     expect(html).toContain(m.rotating.captionAway("太陽–地球 回転座標系", "地球", "太陽"));
     expect(html).toContain(m.rotating.onePeriod("Early orbit"));
     expect(html).toContain(m.rotating.partnerDirection("太陽"));
     expect(html).not.toContain('data-testid="ground-track-map"');
+  });
+
+  it("月の軌道を図に出すと、輪を描き、図の範囲にも収まるので月の名前が出る", () => {
+    const html = render(rotatingFixture, {
+      mode: "rotating",
+      time: 1000,
+      shown: { companion: true },
+    });
+    expect(html).toContain('data-testid="rotating-ring"');
+    expect(html).toContain(">月</text>");
+  });
+
+  it("慣性系の平面: 軌跡・中心天体・太陽の向きの矢印・衛星と、座標系の説明。地上局の凡例は出さない", () => {
+    const html = render(orbitViewFixture, { dim: "plane", time: 1000 });
+    expect(html).toContain('data-testid="inertial-plane"');
+    expect(html.match(/data-testid="inertial-path"/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="inertial-satellite"');
+    expect(html).toContain('data-testid="inertial-partner-arrow"');
+    expect(html).toContain(">地球</text>");
+    expect(html).toContain(m.inertial.caption);
+    expect(html).not.toContain('data-testid="orbit-3d"');
+    expect(html).not.toContain(m.legend.visibility);
+  });
+
+  it("地上軌跡では平面と 3D の選択を出さない。凡例はメニューで消せる", () => {
+    const html = render(orbitViewFixture, { mode: "ground_track" });
+    expect(html).not.toContain(`aria-label="${m.dims}"`);
+    expect(html).toContain(m.legend.satellite);
+    const bare = render(orbitViewFixture, { shown: { legend: false } });
+    expect(bare).toContain(`aria-label="${m.dims}"`);
+    expect(bare).not.toContain(m.legend.satellite);
+  });
+
+  it("描くフェーズが複数あるときだけ合わせ方を選べる。選んだフェーズに合わせると、ほかの広い軌道は図の範囲を決めない", () => {
+    expect(render()).not.toContain(`aria-label="${m.fit.label}"`);
+    const [near] = orbitViewFixture.phases;
+    if (!near?.path) throw new Error("fixture");
+    const far = {
+      ...near,
+      id: "FAR",
+      name: "Far orbit",
+      path: {
+        ...near.path,
+        position_m: near.path.position_m.map(
+          ([x, y, z]) => [x * 100, y * 100, z * 100] as [number, number, number],
+        ),
+      },
+    };
+    const view = {
+      ...orbitViewFixture,
+      phases: [near, far],
+      frames: [{ ...earthFrame, phases: [0, 1] }],
+    };
+    const gap = (fit: "current" | "all", selected: number) => {
+      const html = render(view, { dim: "plane", time: 0, fit, selected });
+      expect(html).toContain(`aria-label="${m.fit.label}"`);
+      // 描く線は 2 本とも残り、選んだほうが最後（上）
+      expect(html.match(/data-testid="inertial-path"/g)).toHaveLength(2);
+      const cx = Number(html.match(/data-testid="inertial-satellite" cx="([^"]+)"/)?.[1]);
+      // 原点の天体（図の中で最初の円。図の前のアイコンの円は除く）
+      const plane = html.slice(html.indexOf('data-testid="inertial-plane"'));
+      const x0 = Number(plane.match(/<circle cx="([^"]+)"/)?.[1]);
+      return cx - x0;
+    };
+    // 選んだほうの半径は、合わせれば近くても遠くても同じ長さに描かれ、すべてに合わせると近いほうは縮む
+    expect(gap("current", 0)).toBeCloseTo(gap("current", 1), 0);
+    expect(gap("all", 0)).toBeLessThan(gap("current", 0) / 50);
   });
 
   it("回転座標系の平面: 月は時刻の位置に記号を描き、名前は窓の中のときだけ出す", () => {
@@ -460,10 +529,10 @@ describe("軌道ビューアのタブ", () => {
   });
 
   it("回転座標系の 3D: 軌跡・輪・印と、名前つきの天体（時刻の月）を渡し、格子線は描かない", () => {
-    const html = render(rotatingFixture, { mode: "rotating", planeDim: "3d", time: 1000 });
+    const html = render(rotatingFixture, { mode: "rotating", dim: "3d", time: 1000 });
     expect(html).toContain('data-testid="scene-stub"');
     expect(html).toContain('data-layers="1"');
-    expect(html).toContain('data-rings="1"');
+    expect(html).toContain('data-rings="0"');
     expect(html).toContain('data-marks="1"');
     expect(html).toContain('data-names="地球|月|Departure burn"');
     expect(html).toContain('data-graticule="no"');
