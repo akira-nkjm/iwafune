@@ -13,7 +13,19 @@ export function fittedLayers<L extends { muted: boolean }>(
   return chosen.length > 0 ? chosen : layers;
 }
 
-/** 合わせる相手の印（変わったら、3D の視点を合わせ直す） */
-export function fitKey(fit: Fit, current: number | null, enabled: readonly number[]): string {
-  return fit === "all" || current === null ? `all:${enabled.join(",")}` : `${current}`;
+/**
+ * 合わせる相手の印（変わったら、3D の視点を合わせ直す）。再取得でフェーズの並びや中心天体が変わることがあるので、
+ * 添字ではなくフェーズの ID と中心天体で作る
+ */
+export function fitKey(
+  fit: Fit,
+  current: number | null,
+  enabled: readonly number[],
+  phases: readonly { id: string; central?: string | null }[],
+): string {
+  const all = fit === "all" || current === null;
+  return JSON.stringify([
+    all ? "all" : "current",
+    ...(all ? enabled : [current]).map((i) => [phases[i]?.id, phases[i]?.central]),
+  ]);
 }
