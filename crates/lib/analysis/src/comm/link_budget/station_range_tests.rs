@@ -54,6 +54,7 @@ fn run(stations: Vec<GroundStation>) -> LinkBudgetLinkResult {
     // 2 周回ちょうど（月は 2 周回の間、仰角 30° 以上に残る）
     let duration = Qty::from_raw(2.0 * orbit.period_s());
     let input = LinkBudgetInput {
+        pointing: vec![],
         links: vec![link],
         required_margin_db: None,
         orbit: Some(orbit.into()),
@@ -115,6 +116,7 @@ fn earth_orbit_ignores_the_station_positions() {
     let mut link = uhf_down();
     link.altitude = Some(Qty::from_raw(1.0e6));
     let with = LinkBudgetInput {
+        pointing: vec![],
         links: vec![link.clone()],
         required_margin_db: None,
         orbit: None,
@@ -122,6 +124,7 @@ fn earth_orbit_ignores_the_station_positions() {
         stations: vec![station(false)],
     };
     let without = LinkBudgetInput {
+        pointing: vec![],
         stations: Vec::new(),
         ..with.clone()
     };

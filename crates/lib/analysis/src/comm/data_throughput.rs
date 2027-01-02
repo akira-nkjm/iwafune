@@ -8,6 +8,7 @@
 
 use crate::comm::link::{RfLinkParams, required_margin};
 use crate::comm::passes::{day_windows, find_all_passes, pass_interval, search_window};
+use crate::comm::pointing::{LinkPointing, pointing_checks};
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, Channel, ChannelKind, Check, Series,
     System, ensure_fraction, ensure_non_negative, ensure_positive, ratio_margin,
@@ -95,6 +96,9 @@ pub struct DataThroughputInput {
     /// 発生量を求めた `cdh.data_budget` の警告（レートの無い状態を 0 として除外したなど）。結果の `checks` の先頭にそのまま足す
     #[serde(default)]
     pub generated_checks: Vec<Check>,
+    /// 地上局を追う関節に載せたアンテナから求めた指向損失の出どころ（損失は `station_links` の `rf` に入っている。無ければ省く）
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pointing: Vec<LinkPointing>,
 }
 
 impl DataThroughputInput {
@@ -371,6 +375,7 @@ fn build_output(
     let generated = input.generated_per_day.value();
     let max_backlog = sim.backlog.points.iter().map(|p| p.1).fold(0.0, f64::max);
     let mut checks = input.generated_checks.clone();
+    checks.extend(pointing_checks(&input.pointing));
     checks.extend(self::checks(
         input,
         closure,

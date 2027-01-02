@@ -44,7 +44,7 @@
 | 給電損失 | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
 | 雑音温度 | $T$ | K | 下り: `band.noise_temperature`。上り: 送受信機 | 必須（G/T があれば不要） |
 | 受信系の G/T | $\Gamma$ | dB/K | 下りのみ `band.g_over_t` | 任意 |
-| そのほかの損失 | $L_\mathrm{extra}$ | dB | `link.atmospheric_loss`, `polarization_loss`, `pointing_loss`, `implementation_loss` の和 | 各 0 |
+| そのほかの損失 | $L_\mathrm{extra}$ | dB | `link.atmospheric_loss`, `polarization_loss`, `pointing_loss`, `implementation_loss` の和 | 各 0（`station_tracking` の関節に載せたアンテナで `pointing_loss` を書かなければ (8a)） |
 | 所要 $E_b/N_0$ | $Q_\mathrm{req}$ | dB | `link.ebn0_required` | 必須 |
 | 要求余裕 | $M_\mathrm{req}$ | dB | `margin` の要求 | 3 |
 | 軌道半径、天体半径 | $a,R_\mathrm{b}$ | m | 軌道と中心天体 | 軌道は必須 |
@@ -54,7 +54,7 @@
 
 ### 式
 
-標準のリンク方程式です（Friis, 1946）。損失は設計が与える固定値で、解析は計算しません。
+標準のリンク方程式です（Friis, 1946）。損失は設計が与える固定値で、解析は計算しません。例外は、関節が局へ向けるアンテナの指向損失 (8a) です。
 
 **距離。** 地球周回では、仰角 $e$ での斜距離を使います。最遠はマスク仰角、最近は天頂（$d=h$）です。月を回る軌道では、局から衛星までの距離を期間内でサンプルします。使うのは衛星が局から見えるサンプル（仰角がマスク以上で、見通しが月にさえぎられない。`comm.visibility` と同じ）だけで、その最大と最小を使います。期間はミッション期間（無ければ 1 年）、刻みは次の地球中心の距離と同じです。期間中に一度も衛星が見えない局は接触がないので、その局の回線は地球中心の距離に戻ります（結果の `distance_model` が示します）。惑星や太陽を回る軌道と、高度を持たない軌道（状態ベクトル、ラグランジュ点）では、地球中心から衛星までの距離を期間内でサンプルし、最大と最小を使います。
 
@@ -86,6 +86,15 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 \tag{8}
 ```
 
+**関節に載せたアンテナの指向損失。** 回線に `pointing_loss` を書かず、アンテナが `station_tracking` の則の関節（[model.md](../model.md) §7.12）に載っているときは、ボアサイトと局の方向のなす角の最大 $\psi$ から損失を求めます。数えるのは、1 日のサンプル（`comm.visibility` と同じ期間と刻み、ケースのモードの姿勢則）のうち、関節がその局を追っている間です。$\psi$ は、1 軸で届かない角度と、可動範囲の端で残る角度です。`max_rate` があるときは、接触の始めに局へ向き直す間を数えず、駆動が局に届く前に終わった接触は報告だけします。
+
+```math
+L_\mathrm{point}=12\left(\frac{\psi}{\theta_\mathrm{3dB}}\right)^2
+\tag{8a}
+```
+
+$\theta_\mathrm{3dB}$ はアンテナの半値全幅 `beamwidth` で、その半分の角度で損失は 3 dB です。`pointing_loss` を書けば、その値をそのまま使います。
+
 ![デモのウォーターフォールで見るリンクの各項](../../assets/figures/comm-link-waterfall.svg)
 
 *デモの S バンド下りの各項（dB）。合計が余裕 M の 5.95 dB です。*
@@ -109,6 +118,7 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 | `margin:<link>@<station>` | $M$ | $M<0$ | $M<M_\mathrm{req}$ |
 | `pfd:<link>@<station>` | $F_\mathrm{lim}-F$ | 負 | 1 dB 未満 |
 | `solar_conjunction` | 角の最小 / 3° − 1 | — | 3° 未満 |
+| `pointing:<link>@<station>`（`station_tracking` の関節に載せたアンテナで、`pointing_loss` を書かないとき） | — | — | $\psi>\theta_\mathrm{3dB}/2$、駆動が届かない接触がある、または `boresight`・`beamwidth`・姿勢則が無いか、その局を追うことが無くて損失を数えない |
 
 ### 計算例
 
@@ -130,11 +140,12 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 - 月を回る軌道の距離は、衛星が見えている間の局からの距離です。地球中心までの距離との差は最大で地球の半径 6378 km で、月までの 356 000〜407 000 km に対して、自由空間損失で最大 20 log10(1 + 6378/356 000) = 0.15 dB です。惑星や太陽を回る軌道と、高度を持たない軌道では、距離は今も地球の中心までです（火星より遠くでは差が 0.01 % 以下）。極値はサンプルの極値で、刻みが真の最大を取りこぼす量は軌道半径の小さな割合です（100 km の月周回、1 年の刻みで約 70 km、距離の 0.02 %）。
 - 距離は 1 日のパスではなく期間全体で、衛星が見えるサンプルについて取るので、最悪値は期間中で最も遠い見える時刻です。
 - 周波数は送受信機の属性で設定します。
-- 大気や降雨の変動、アンテナの追尾、干渉、太陽付近での雑音の上昇は対象外です。
+- 指向損失 (8a) は主ビームの軸の近くの放物線です。半値の外では目安です。1 日の最大の損失を最も遠い距離で足しますが、2 つが同じ時刻に起きるとは限りません。姿勢制御の指向誤差は含みません。
+- 大気や降雨の変動、地上アンテナの追尾、干渉、太陽付近での雑音の上昇は対象外です。
 
 ### 検証とソース
 
-`comm_link_rate.rs` は同じ送受信機の回線で、レート比による余裕の差を手計算と比べます。手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。`link_budget/station_range_tests.rs` は、月周回の回線の距離が最大の距離の時刻での局から衛星までの距離に等しいこと（地球中心の距離との差は地球の半径以内）、自由空間損失が地球中心の値と 0.17 dB 未満しか違わないこと、月が一度も見えない局が戻ることを確かめます。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
+`comm/pointing/tests.rs` は指向のずれを手計算で確かめます（関節の面の中の局、2° 外れた局、可動範囲の端）。`link_pointing.rs` は、書いた損失が勝つことと、2 つの解析が同じ損失を使うことを確かめます。`comm_link_rate.rs` は同じ送受信機の回線で、レート比による余裕の差を手計算と比べます。手計算との比較は `link_budget/tests.rs` の `hand_calculated_downlink` にあります。`link_budget/station_range_tests.rs` は、月周回の回線の距離が最大の距離の時刻での局から衛星までの距離に等しいこと（地球中心の距離との差は地球の半径以内）、自由空間損失が地球中心の値と 0.17 dB 未満しか違わないこと、月が一度も見えない局が戻ることを確かめます。実装は[リンク方程式](../../../crates/lib/analysis/src/comm/link.rs)と[回線設計](../../../crates/lib/analysis/src/comm/link_budget.rs)です。
 
 ## comm.visibility 地上局の可視
 
@@ -272,6 +283,7 @@ B_\mathrm{next}=B+g\,\delta t-V_\mathrm{sent}
 
 | 判定 | 余裕 | 違反 | 警告 |
 |---|---|---|---|
+| `pointing:<link>@<station>` | — | — | `comm.link_budget` の (8a) と同じ |
 | `link_closes` | — | 評価したすべての局で成立せず、未評価の対象局もない | 成立しない局がある（キーに局の名前が入り、その局は数えない） |
 | `capacity` | 送信可能量 − 生成量（bit、予備なし） | 負 | — |
 | `storage`（ストレージ容量があるときだけ） | 容量 − 最大の未送信量 | 負 | — |

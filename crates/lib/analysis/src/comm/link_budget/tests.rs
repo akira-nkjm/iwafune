@@ -45,6 +45,7 @@ pub(super) fn uhf_down() -> LinkBudgetLink {
 #[test]
 fn hand_calculated_downlink() {
     let out = LinkBudget::run(&LinkBudgetInput {
+        pointing: vec![],
         links: vec![uhf_down()],
         required_margin_db: None,
         orbit: None,
@@ -80,6 +81,7 @@ fn low_margin_is_flagged() {
     link.rf.tx_power = Qty::from_raw(0.01); // −20 dB
     link.elevation = Qty::from_raw(0.0);
     let out = LinkBudget::run(&LinkBudgetInput {
+        pointing: vec![],
         links: vec![link],
         required_margin_db: None,
         orbit: None,
@@ -97,6 +99,7 @@ fn earth_orbit_range_is_the_slant_range() {
     let mut link = uhf_down();
     link.elevation = Qty::from_raw(0.0);
     let input = LinkBudgetInput {
+        pointing: vec![],
         links: vec![link],
         required_margin_db: None,
         orbit: None,
@@ -128,6 +131,7 @@ fn moon_orbiter_uses_the_earth_to_moon_range() {
     link.central = CentralBody::Moon;
     link.altitude = Some(Qty::from_raw(100.0e3));
     let input = LinkBudgetInput {
+        pointing: vec![],
         links: vec![link],
         required_margin_db: None,
         orbit: Some(orbit.into()),
@@ -151,6 +155,7 @@ fn another_body_needs_the_orbit() {
     let mut link = uhf_down();
     link.central = CentralBody::Mars;
     let input = LinkBudgetInput {
+        pointing: vec![],
         links: vec![link],
         required_margin_db: None,
         orbit: None,
@@ -172,6 +177,7 @@ fn pfd_is_checked_only_when_a_limit_is_written() {
         l.occupied_bandwidth = Some(Qty::from_raw(1.0e6));
         l.pfd_limit_db = limit.map(Decibel::new);
         LinkBudget::run(&LinkBudgetInput {
+            pointing: vec![],
             links: vec![l],
             required_margin_db: None,
             orbit: None,
@@ -227,6 +233,7 @@ fn every_link_and_station_pair_is_evaluated() {
         }
     }
     let out = LinkBudget::run(&LinkBudgetInput {
+        pointing: vec![],
         links,
         required_margin_db: None,
         orbit: None,
@@ -277,6 +284,7 @@ fn given_g_over_t_is_used_and_reported() {
         let mut l = uhf_down();
         l.rf.rx_g_over_t_dbk = g_t.map(DecibelPerKelvin::new);
         LinkBudget::run(&LinkBudgetInput {
+            pointing: vec![],
             links: vec![l],
             required_margin_db: None,
             orbit: None,
@@ -304,6 +312,7 @@ fn receiver_needs_g_over_t_or_gain_and_noise() {
         l.rf.system_noise_temperature = noise.map(Qty::from_raw);
         l.rf.rx_g_over_t_dbk = g_t.map(DecibelPerKelvin::new);
         LinkBudget::run(&LinkBudgetInput {
+            pointing: vec![],
             links: vec![l],
             required_margin_db: None,
             orbit: None,

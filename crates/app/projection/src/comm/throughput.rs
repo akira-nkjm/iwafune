@@ -1,5 +1,6 @@
 //! `comm.data_throughput` の射影（1 日の送信量。数える下り回線の選び方と、局ごとの回線の条件）。
 
+use super::pointing::Pointing;
 use super::{
     CommLinkSettings, CommSettings, comm, link_data_rate, mission_duration, rf_params, settings,
     split_by_band, with_band,
@@ -41,8 +42,9 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
         }
         None => (stations, Vec::new()),
     };
+    let mut pointing = Pointing::default();
     let station_links = down
-        .map(|(name, l)| station_links(ctx, name, l, &stations, &mut m))
+        .map(|(name, l)| station_links(ctx, (name, l), &stations, &mut pointing, &mut m))
         .unwrap_or_default();
     let (generated, generated_checks) = match generated_per_day(ctx, &mut m) {
         Some((g, c)) => (Some(g), c),
@@ -74,6 +76,7 @@ pub fn data_throughput(ctx: &Context<'_>) -> Result<DataThroughputInput, Missing
             other_downlinks,
             required_margin_db,
             generated_checks,
+            pointing: pointing.links,
         })
     })
 }
@@ -112,9 +115,9 @@ fn data_downlink<'a>(
 /// 下り回線 1 本の、局ごとの回線の条件（地上側の利得・雑音温度・G/T は局ごとに違う）。
 fn station_links(
     ctx: &Context<'_>,
-    name: &str,
-    link: &CommLinkSettings,
+    (name, link): (&str, &CommLinkSettings),
     stations: &[GroundStation],
+    pointing: &mut Pointing,
     m: &mut MissingInputs,
 ) -> Vec<DataThroughputStationLink> {
     // 所要 Eb/N0 は回線の設定で、局によらない。読めないときは 1 回だけ不足入力にし、局ごとの条件は作らない
@@ -124,7 +127,8 @@ fn station_links(
     stations
         .iter()
         .filter_map(|st| {
-            let (rf, _) = rf_params(ctx, name, link, &st.id, m)?;
+            let (mut rf, _) = rf_params(ctx, name, link, &st.id, m)?;
+            pointing.apply(ctx, (name, link), &st.id, &mut rf, m);
             Some(DataThroughputStationLink {
                 station: st.id.clone(),
                 link: DataThroughputLink {

@@ -24,6 +24,7 @@ fn backlog_hand_calculation() {
 
 fn input() -> DataThroughputInput {
     DataThroughputInput {
+        pointing: vec![],
         sampling: OrbitSampling::new(
             sso_orbit(),
             Qty::from_raw(2.0 * SECONDS_PER_DAY),

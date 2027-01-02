@@ -166,6 +166,14 @@ fn timed_motion(
     Some((pivot, axis, law, range))
 }
 
+/// 部品 `part` を、地上局を追う関節（部品自身か取付の祖先）が動かすか。
+pub(crate) fn tracks_station(ctx: &Context<'_>, part: &str) -> bool {
+    moving_joints(ctx.mounted(part), part)
+        .into_iter()
+        .filter_map(|id| ctx.joint(id))
+        .any(|j| j.joint.law == JointLaw::StationTracking)
+}
+
 /// 部品 `part` を動かす `fixed` の関節（部品自身と取付の祖先）が、書かれた姿勢から書かれた角度まで動かす運動。動かなければ `None`
 /// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。追尾の関節は動かさない（角度 0）。
 /// 読めない角度・ゼロの軸・範囲の外の角度は、関節を持つ部品を名指しして不足入力に記録し、その関節を重ねない。

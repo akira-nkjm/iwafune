@@ -44,7 +44,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 | Feed loss | $L_\mathrm{tx},L_\mathrm{rx}$ | dB | `link.line_loss`, `band.line_loss` | 0 |
 | Noise temperature | $T$ | K | Downlink: `band.noise_temperature`. Uplink: transceiver | required (not if G/T is given) |
 | Receiver G/T | $\Gamma$ | dB/K | Downlink only: `band.g_over_t` | optional |
-| Other losses | $L_\mathrm{extra}$ | dB | Sum of `link.atmospheric_loss`, `polarization_loss`, `pointing_loss`, `implementation_loss` | 0 each |
+| Other losses | $L_\mathrm{extra}$ | dB | Sum of `link.atmospheric_loss`, `polarization_loss`, `pointing_loss`, `implementation_loss` | 0 each (an unwritten `pointing_loss` of an antenna on a `station_tracking` joint is (8a)) |
 | Required $E_b/N_0$ | $Q_\mathrm{req}$ | dB | `link.ebn0_required` | required |
 | Required margin | $M_\mathrm{req}$ | dB | Requirement on `margin` | 3 |
 | Orbit radius, body radius | $a,R_\mathrm{b}$ | m | Orbit and central body | orbit required |
@@ -54,7 +54,7 @@ For each link and ground station, how much $E_b/N_0$ margin is left at the farth
 
 ### Equations
 
-This is the standard link equation (Friis, 1946). The losses are fixed values that the design supplies, and the analysis does not compute them.
+This is the standard link equation (Friis, 1946). The losses are fixed values that the design supplies, and the analysis does not compute them, except the pointing loss of an antenna that a joint turns toward the station (8a).
 
 **Distance.** For an Earth orbit, the slant range at elevation $e$ is used. The farthest distance is at the mask elevation, and the nearest is at zenith ($d=h$). For an orbit around the Moon, the station-to-spacecraft distance is sampled over the span, only at the samples where the spacecraft is visible from the station (elevation at or above the mask, and the line of sight not blocked by the Moon, as in `comm.visibility`), and its maximum and minimum are used. The span is the mission duration, one year if there is none, and the step is that of the Earth-centre distance below. A station that never sees the spacecraft in the span has no contact, so its link uses the Earth-centre distance instead (the result's `distance_model` says which). For an orbit around a planet or the Sun, and for an orbit with no altitude (state vector, libration), the Earth-centre-to-spacecraft distance is sampled over the span, and its maximum and minimum are used.
 
@@ -86,6 +86,15 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 \tag{8}
 ```
 
+**Pointing loss of an antenna on a joint.** When the link writes no `pointing_loss` and the antenna is on a joint with the law `station_tracking` ([model.md](../model.md) §7.12), the loss comes from the largest angle $\psi$ between the boresight and the direction to the station, over the samples of one day (the span and step of `comm.visibility`, with the attitude law of the case's mode) in which the joint follows that station. $\psi$ is what one axis cannot reach and what the travel limits leave. With a `max_rate`, the turn to the station at the start of a contact is not counted, and a contact that ends before the drive reaches the station is only reported.
+
+```math
+L_\mathrm{point}=12\left(\frac{\psi}{\theta_\mathrm{3dB}}\right)^2
+\tag{8a}
+```
+
+$\theta_\mathrm{3dB}$ is the full half-power `beamwidth` of the antenna: the loss is 3 dB at half of it. A written `pointing_loss` is used as it is.
+
 ![Link terms in the demo waterfall](../assets/figures/comm-link-waterfall.svg)
 
 *The terms of the demo S-band downlink (dB). They add up to the margin M of 5.95 dB.*
@@ -109,6 +118,7 @@ F=I-10\log_{10}(4\pi d^2)-10\log_{10}\max\!\left(1,\frac{B_\mathrm{occ}}{B_\math
 | `margin:<link>@<station>` | $M$ | $M<0$ | $M<M_\mathrm{req}$ |
 | `pfd:<link>@<station>` | $F_\mathrm{lim}-F$ | negative | below 1 dB |
 | `solar_conjunction` | minimum angle / 3° − 1 | — | below 3° |
+| `pointing:<link>@<station>` (an antenna on a `station_tracking` joint, no written `pointing_loss`) | — | — | $\psi>\theta_\mathrm{3dB}/2$, a contact that the drive does not reach, or no loss counted because the `boresight`, the `beamwidth` or the attitude law is missing or the station is never followed |
 
 ### Worked example
 
@@ -130,11 +140,12 @@ The demo `s_down` (S-band downlink, `TOKYO_GS`): 2 W, 6.5 dBi, 2245 MHz, 2 Mbit/
 - Around the Moon the distance is from the station while the spacecraft is visible. It differs from the distance to the centre of the Earth by at most the Earth's radius, 6378 km out of 356 000 to 407 000 km, so by at most 20 log10(1 + 6378/356 000) = 0.15 dB in the free-space loss. Around a planet or the Sun, and for an orbit with no altitude, the distance is still to the centre of the Earth (the difference is 0.01 % or less beyond Mars). The extremes are sampled extremes: the step can miss the true maximum by a small fraction of the orbit radius (about 70 km, 0.02 % of the distance, for a 100 km lunar orbit with the one-year step).
 - The distance is taken over the whole span at the sample times where the spacecraft is visible, not over the passes of one day, so the worst case is the farthest visible moment of the span.
 - Frequency is set on the transceiver.
-- Variable atmospheric and rain loss, antenna tracking, interference and the rise of noise near the Sun are outside the model.
+- The pointing loss (8a) is the parabola of the main beam near its axis. Outside the half-power beam it is only an estimate. The largest loss of the day is added at the farthest distance, although the two need not happen at the same time. The pointing error of the attitude control is not in it.
+- Variable atmospheric and rain loss, the tracking of the ground antenna, interference and the rise of noise near the Sun are outside the model.
 
 ### Verification and source
 
-`comm_link_rate.rs` checks the margin difference from the rate ratio for links sharing a transceiver. `hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. `link_budget/station_range_tests.rs` checks that the distance of a lunar link equals the station-to-spacecraft distance at the epoch of its maximum (within the Earth's radius of the Earth-centre distance), that the free-space loss differs from the Earth-centre value by less than 0.17 dB, and that a station that never sees the Moon falls back. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
+`comm/pointing/tests.rs` checks the pointing error by hand (a station in the plane of the joint, one 2° out of it, and the end of the travel range), and `link_pointing.rs` checks that a written loss wins and that both analyses use the same derived loss. `comm_link_rate.rs` checks the margin difference from the rate ratio for links sharing a transceiver. `hand_calculated_downlink` in `link_budget/tests.rs` compares a downlink with a hand calculation. `link_budget/station_range_tests.rs` checks that the distance of a lunar link equals the station-to-spacecraft distance at the epoch of its maximum (within the Earth's radius of the Earth-centre distance), that the free-space loss differs from the Earth-centre value by less than 0.17 dB, and that a station that never sees the Moon falls back. The implementation is in the [link equations](../../crates/lib/analysis/src/comm/link.rs) and the [link budget](../../crates/lib/analysis/src/comm/link_budget.rs).
 
 ## comm.visibility — Ground station visibility
 
@@ -272,6 +283,7 @@ The daily margin shown as `downlink_margin` is the ratio $V_\mathrm{cap/day}/G-1
 
 | Check | Margin | Violation | Warning |
 |---|---|---|---|
+| `pointing:<link>@<station>` | — | — | as in `comm.link_budget` (8a) |
 | `link_closes` | — | every evaluated station fails to close and no eligible station remains unevaluated | a station never closes (the key names the station, and it is not counted) |
 | `capacity` | capacity − generation (bit, no reserve) | negative | — |
 | `storage` (only with a storage capacity) | capacity − largest backlog | negative | — |

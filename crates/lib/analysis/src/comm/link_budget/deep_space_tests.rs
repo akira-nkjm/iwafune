@@ -68,6 +68,7 @@ fn deep_link() -> LinkBudgetLink {
 
 fn run_deep(offset: f64, days: f64) -> LinkBudgetOutput {
     LinkBudget::run(&LinkBudgetInput {
+        pointing: vec![],
         links: vec![deep_link()],
         required_margin_db: None,
         orbit: Some(heliocentric_circle(1.5 * AU, offset).into()),
@@ -178,6 +179,7 @@ fn an_earth_orbit_output_has_no_deep_space_keys() {
     link.altitude = Some(Qty::from_raw(1.0e6));
     link.elevation = Qty::from_raw(PI / 2.0);
     let out = LinkBudget::run(&LinkBudgetInput {
+        pointing: vec![],
         links: vec![link],
         required_margin_db: None,
         orbit: None,
