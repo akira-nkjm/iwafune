@@ -102,6 +102,18 @@ exits with 1 if an input is missing, the run fails or a check is a violation. A 
 fixed by setting the value it names (`fune set ...`), not by changing the analysis.
 `--ops <file.json>` evaluates unsaved edits without writing them.
 
+Analyses of the user's own are in `tools/<ID>/` (`tool.toml` and the code) and are called `tools.<ID>`:
+
+```
+fune tool ls
+fune tool new gsd            # an example in Python that runs; --rust for Rust
+fune analyze tools.gsd
+```
+
+The code runs with the user's permissions, so it needs an approval, and a new one after every change
+(exit code 3 without it). Do not give it yourself with `fune tool approve` or `--approve` unless the user
+asks you to: show them the code first.
+
 Requirements:
 
 ```

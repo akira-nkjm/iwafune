@@ -1,7 +1,7 @@
 # Exchange with your own analyses (`fune-tool/1`)
 
 This page describes how fune hands the inputs to the code of an analysis in `tools/<ID>/` ([model.md §7.14](model.md#714-tools-your-own-analyses)) and takes the result back.
-How to approve the code and run it is described there too.
+To write your first one, start with [Write your own analysis](guide/custom-analyses.md).
 
 You need this page when you write the code without the Python library, in Rust or any other language. With the library, reading its first section is enough.
 

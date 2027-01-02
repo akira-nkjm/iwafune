@@ -18,6 +18,34 @@ const KEPT: usize = 10;
 /// ケースを選ばない実行の置き場所（ケースの ID は `_` で始まらない）。
 const NO_CASE: &str = "_none";
 
+/// 解析 `tool` の結果の置き場所。
+fn of_tool(root: &Path, tool: &str) -> PathBuf {
+    root.join(fune_store::layout::WORK_DIR)
+        .join("runs")
+        .join(format!("{}{tool}", super::TOOL_PREFIX))
+}
+
+/// 解析 `tool` の結果が残っているケース（ケースを選ばない実行は None で、先頭）。
+pub(super) fn cases(root: &Path, tool: &str) -> Vec<Option<String>> {
+    let Ok(entries) = std::fs::read_dir(of_tool(root, tool)) else {
+        return Vec::new();
+    };
+    let holds_a_result = |dir: &Path| {
+        std::fs::read_dir(dir).is_ok_and(|mut runs| {
+            runs.any(|run| run.is_ok_and(|r| r.path().join(RESULT_FILE).is_file()))
+        })
+    };
+    let mut cases: Vec<Option<String>> = entries
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            holds_a_result(&entry.path()).then_some((name != NO_CASE).then_some(name))
+        })
+        .collect();
+    cases.sort();
+    cases
+}
+
 /// 覚えた 1 回の実行。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Stored {
@@ -36,11 +64,7 @@ impl Slot {
         hash.update(folder.contents.fingerprint());
         hash.update(request);
         let key = hex(&hash.finalize());
-        let of_case = root
-            .join(fune_store::layout::WORK_DIR)
-            .join("runs")
-            .join(format!("{}{}", super::TOOL_PREFIX, folder.tool))
-            .join(case.unwrap_or(NO_CASE));
+        let of_case = of_tool(root, &folder.tool).join(case.unwrap_or(NO_CASE));
         Self(of_case.join(&key[..32]))
     }
 

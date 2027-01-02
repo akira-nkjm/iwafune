@@ -811,7 +811,7 @@ Use --json for the full result
 
 The exit code is 1 if an input is missing, the run fails or a check is a violation. When an input is missing, the command lists each one with the reason and the `fune set` command that fixes it ([tutorial, step 11](first-satellite.md#11-run-an-analysis-and-fix-the-missing-inputs)).
 
-`fune analyze tools.<ID>` runs an analysis you wrote yourself, once `fune tool approve <ID>` has allowed its code ([data model §7.14](../model.md#714-tools-your-own-analyses)).
+`fune analyze tools.<ID>` runs an analysis you wrote yourself, once `fune tool approve <ID>` has allowed its code ([Write your own analysis](custom-analyses.md)).
 
 For `fune analyze structure.interference`, the joint sweep reports a geometric step bound. An overlap between samples can still be missed when the nearby samples are classified as edge contacts.
 
@@ -1156,6 +1156,7 @@ One line per command, from `fune --help` and the help of each subcommand. Every 
 | `fune undo` | Undo the last edit |
 | `fune redo` | Redo the edit that was undone |
 | `fune analyze ls\|<ID>` | Run an analysis (`--case`, `--configuration`, `--input`, `--ops`, `--detail`; `--approve` and `--rerun` for your own analyses) |
+| `fune tool ls\|new\|add` | List your own analyses, create one from an example (`--rust`), or take code you already have (`--id`) |
 | `fune tool approve <ID>` | Allow the code of your own analysis in `tools/<ID>/` to run on this computer |
 | `fune budget mass\|power\|data` | Budgets (`--case`, `--ops`) |
 | `fune report export` | Report tables and figures for a Typst design document (`--out`, `--case`, `--item`, `--lang`) |

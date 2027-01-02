@@ -187,7 +187,7 @@ CLI と HTTP は`fune-service` の同じ関数を呼びます。
 - `fune apply` は、GUI が送るのと同じ Op の JSON を受け付けます。スクリプトからの一括の編集にも使えます。
 - 編集を書かずに試すこともできます（`fune_service::preview`）。`POST /analyses/{id}`、`POST /budgets/{kind}`、`POST /parts/{id}` の `ops` と、
   `fune analyze --ops`、`fune budget --ops`、`fune part show --ops` は、保存していない下書き（モードの表の編集など）から、解析、バジェット、部品の表示を作ります。
-- 例外は次のものだけです。`fune data fetch` の `--from <DIR>` オプション（6.5 節。HTTP は、サーバーのマシンの上のパスをあえて受け取りません）、`fune init`（サーバーはプロジェクトの中でしか動かないので、HTTP にはありません）、`fune gui`（サーバーを起動するコマンド）、`fune tool approve` と `fune analyze tools.<ID>`（利用者のコードを許可して動かす。ブラウザーからのリクエストで動いてはいけない。`fune_service::tool` に実装がある）、`fune self-update`（CLI のバイナリ自身を置き換える。`fune_service::self_update` に実装があり、プロジェクトの外でも使える）、`fune skill`（設計データではなく、呼び出した人のディレクトリにエージェント用のスキルのファイルを書く。`fune_service::skill` に実装があり、プロジェクトの外でも使える）です。
+- 例外は次のものだけです。`fune data fetch` の `--from <DIR>` オプション（6.5 節。HTTP は、サーバーのマシンの上のパスをあえて受け取りません）、`fune init`（サーバーはプロジェクトの中でしか動かないので、HTTP にはありません）、`fune gui`（サーバーを起動するコマンド）、`fune tool` と `fune analyze tools.<ID>`（利用者のコードを許可して動かし、利用者のファイルを写す。コードがブラウザーからのリクエストで動いてはいけない。`fune_service::tool` に実装がある）、`fune self-update`（CLI のバイナリ自身を置き換える。`fune_service::self_update` に実装があり、プロジェクトの外でも使える）、`fune skill`（設計データではなく、呼び出した人のディレクトリにエージェント用のスキルのファイルを書く。`fune_service::skill` に実装があり、プロジェクトの外でも使える）です。
 
 HTTP の経路と、CLI および service との対応です（`crates/app/cli/tests/it/route_table.rs` が `routes.rs` と突き合わせます。経路を足すときは、ここと、その表の定数を直します）。
 

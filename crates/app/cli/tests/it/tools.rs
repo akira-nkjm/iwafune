@@ -23,21 +23,26 @@ echo '{"protocol":"fune-tool/1","status":"ok","output":{"force":{"value":2,"unit
 "checks":[{"key":"k","label":"Limit","verdict":"ok"}]}' > "$FUNE_TOOL_RESPONSE"
 "#;
 
-struct Project {
+pub(crate) struct Project {
     _demo: tempfile::TempDir,
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// 許可の記録と、試験のコードが書くもの（設計の外）
-    out: tempfile::TempDir,
+    pub(crate) out: tempfile::TempDir,
 }
 
 impl Project {
-    fn new(tool: &str, files: &[(&str, &str)]) -> Self {
+    /// 自作の解析の無いデモ。
+    pub(crate) fn demo() -> Self {
         let (demo, root) = demo_copy();
-        let project = Self {
+        Self {
             _demo: demo,
             root,
             out: tempfile::tempdir().unwrap(),
-        };
+        }
+    }
+
+    fn new(tool: &str, files: &[(&str, &str)]) -> Self {
+        let project = Self::demo();
         project.write("tool.toml", tool);
         for (name, text) in files {
             project.write(name, text);
@@ -73,7 +78,7 @@ impl Project {
     }
 
     /// 終了コード・標準出力・標準エラー。
-    fn fune(&self, args: &[&str]) -> (i32, String, String) {
+    pub(crate) fn fune(&self, args: &[&str]) -> (i32, String, String) {
         let Output {
             status,
             stdout,
@@ -242,7 +247,7 @@ fn an_interrupt_stops_the_code() {
 }
 
 /// uv を動かせるか。手元に無ければ試験を飛ばし、CI では失敗させる。
-fn has_uv() -> bool {
+pub(crate) fn has_uv() -> bool {
     let found = Command::new("uv").arg("--version").output().is_ok();
     assert!(found || std::env::var_os("CI").is_none(), "uv is missing");
     if !found {

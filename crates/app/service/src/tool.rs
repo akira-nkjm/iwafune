@@ -7,6 +7,8 @@
 //! | `response` | 返ってきた JSON の検査と、宣言した出力の SI への換算 |
 //! | `fune_tool.py` | Python の補助ライブラリ（[`PYTHON_LIBRARY`]） |
 //! | `run` | 入口（[`run_tool`]・[`approve_tool`]）: 入力を集め、許可を確かめ、前の結果を使うか動かす |
+//! | `create` | フォルダを作る（ひな形 [`new_tool`]、あるコードの取り込み [`add_tool`]） |
+//! | `list` | 一覧と、許可・結果の状態（[`list_tools`]） |
 //! | `folder` | フォルダの中身の指紋 |
 //! | `approval` | 許可の記録（設計の外の、利用者ごとの場所） |
 //! | `runner` | uv・実行ファイルの起動のしかたと、終わり方の読み方 |
@@ -18,7 +20,9 @@
 
 mod approval;
 mod cache;
+mod create;
 mod folder;
+mod list;
 mod process;
 pub mod request;
 pub mod response;
@@ -27,6 +31,8 @@ mod runner;
 mod units;
 
 pub use approval::Changes;
+pub use create::{CreatedTool, Language, add_tool, new_tool};
+pub use list::{ApprovalState, KeptResult, ToolSummary, list_tools};
 pub use run::{ApprovedTool, ToolRun, ToolRunRequest, approve_tool, run_tool};
 pub use units::{UnitEntry, unit_table};
 

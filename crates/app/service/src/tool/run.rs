@@ -18,7 +18,7 @@ use sat_analysis::spec::{Check, Verdict};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
@@ -145,13 +145,19 @@ pub fn run_tool(
         log: String::new(),
         approved,
     };
-    let gathered = Context::new(&snapshot.design, &snapshot.resolved, req.case.as_deref())
-        .and_then(|ctx| gather(&ctx, tool, req.configuration.as_deref(), &mut run));
-    if let Err(missing) = gathered {
-        run.status = AnalysisRunStatus::MissingInputs;
-        run.missing = crate::fixes::complete(&snapshot, missing.into_vec());
-        return Ok(run);
-    }
+    let configuration = req.configuration.as_deref();
+    let ready = match prepare(&snapshot, tool, req.case.as_deref(), configuration) {
+        Ok(ready) => ready,
+        Err(missing) => {
+            run.status = AnalysisRunStatus::MissingInputs;
+            run.missing = crate::fixes::complete(&snapshot, missing.into_vec());
+            return Ok(run);
+        }
+    };
+    run.side = ready.context.side;
+    run.configuration.clone_from(&ready.context.configuration);
+    run.notes.clone_from(&ready.notes);
+    run.inputs.clone_from(&ready.inputs);
     match approval::check(&approval::state_dir()?, &folder) {
         Approval::Approved => {}
         Approval::Never => return Err(not_approved(tool, "it has not been approved yet".into())),
@@ -163,7 +169,16 @@ pub fn run_tool(
             return Err(not_approved(tool, why));
         }
     }
-    execute(ws, tool, &folder, req.rerun, cancel, &mut run)?;
+    let slot = ready.slot(ws.root(), &folder)?;
+    execute(
+        tool,
+        &folder,
+        &ready.request()?,
+        &slot,
+        req.rerun,
+        cancel,
+        &mut run,
+    )?;
     Ok(run)
 }
 
@@ -175,7 +190,7 @@ fn not_approved(tool: &Tool, reason: String) -> ServiceError {
 }
 
 /// 設計にある解析 `id`。設定ファイルに検査の誤りがあれば、動かさずにその誤りを返す。
-fn find<'a>(snapshot: &'a Snapshot, id: &str) -> Result<&'a Tool> {
+pub(super) fn find<'a>(snapshot: &'a Snapshot, id: &str) -> Result<&'a Tool> {
     let name = id.strip_prefix(TOOL_PREFIX).unwrap_or(id);
     let file = fune_store::layout::tool_file(name);
     let problems: Vec<String> = snapshot
@@ -198,22 +213,58 @@ fn find<'a>(snapshot: &'a Snapshot, id: &str) -> Result<&'a Tool> {
         .ok_or_else(|| ServiceError::not_found("analysis", format!("{TOOL_PREFIX}{name}")))
 }
 
-/// 入力を集めて `run` に入れる。
-fn gather<'a>(
-    ctx: &Context<'a>,
+/// 集め終えた入力。コードに渡すものと、結果の置き場所がこれで決まる。
+pub(super) struct Ready {
+    id: String,
+    context: RequestContext,
+    inputs: BTreeMap<String, InputValue>,
+    notes: Vec<String>,
+}
+
+impl Ready {
+    /// コードに渡す JSON。
+    fn request(&self) -> Result<String> {
+        let request = Request::new(self.id.clone(), self.context.clone(), self.inputs.clone());
+        serde_json::to_string(&request).map_err(|e| ServiceError::Internal(e.to_string()))
+    }
+
+    /// この入力とコードの結果の置き場所。
+    pub(super) fn slot(&self, root: &Path, folder: &Folder) -> Result<Slot> {
+        let request = self.request()?;
+        Ok(Slot::new(
+            root,
+            folder,
+            self.context.case.as_deref(),
+            &request,
+        ))
+    }
+}
+
+/// ケースと形態に合わせて入力を集める（コードも許可も見ない）。
+pub(super) fn prepare(
+    snapshot: &Snapshot,
     tool: &Tool,
-    configuration: Option<&'a str>,
-    run: &mut ToolRun,
-) -> std::result::Result<(), MissingInputs> {
+    case: Option<&str>,
+    configuration: Option<&str>,
+) -> std::result::Result<Ready, MissingInputs> {
+    let ctx = Context::new(&snapshot.design, &snapshot.resolved, case)?;
     let ToolInputs {
         values,
         configuration,
         uncounted,
-    } = tool_inputs(ctx, tool, configuration)?;
-    run.side = ctx.case.map(|c| c.side.unwrap_or(UncertaintySide::Nominal));
-    run.configuration = configuration.map(|(id, _)| id);
+    } = tool_inputs(&ctx, tool, configuration)?;
+    let mut ready = Ready {
+        id: format!("{TOOL_PREFIX}{}", tool.id),
+        context: RequestContext {
+            case: case.map(str::to_owned),
+            configuration: configuration.map(|(id, _)| id),
+            side: ctx.case.map(|c| c.side.unwrap_or(UncertaintySide::Nominal)),
+        },
+        inputs: BTreeMap::new(),
+        notes: Vec::new(),
+    };
     if !uncounted.is_empty() {
-        run.notes.push(format!(
+        ready.notes.push(format!(
             "The mass properties leave out the parts without a mass: {}",
             uncounted.join(", ")
         ));
@@ -222,15 +273,15 @@ fn gather<'a>(
     for (name, value) in values {
         match input_value(value) {
             Ok(value) => {
-                run.inputs.insert(name, value);
+                ready.inputs.insert(name, value);
             }
             Err(e) => m.push(
                 fune_model::Target::Project,
-                format!("Input `{name}` of {}: {e}", run.id),
+                format!("Input `{name}` of {}: {e}", ready.id),
             ),
         }
     }
-    m.finish(|| Some(()))
+    m.finish(|| Some(ready))
 }
 
 fn input_value(value: ToolValue) -> std::result::Result<InputValue, sat_units::UnitError> {
@@ -253,23 +304,15 @@ fn input_value(value: ToolValue) -> std::result::Result<InputValue, sat_units::U
 
 /// 前の結果を使うか、コードを動かして、結果を `run` に入れる。
 fn execute(
-    ws: &Workspace,
     tool: &Tool,
     folder: &Folder,
+    request: &str,
+    slot: &Slot,
     rerun: bool,
     cancel: &AtomicBool,
     run: &mut ToolRun,
 ) -> Result<()> {
     let limit = limit(tool)?;
-    let context = RequestContext {
-        case: run.case.clone(),
-        configuration: run.configuration.clone(),
-        side: run.side,
-    };
-    let request = Request::new(run.id.clone(), context, run.inputs.clone());
-    let request =
-        serde_json::to_string(&request).map_err(|e| ServiceError::Internal(e.to_string()))?;
-    let slot = Slot::new(ws.root(), folder, run.case.as_deref(), &request);
     if let Some(stored) = slot.load().filter(|_| !rerun)
         && let Ok(result) = response::read(&stored.response, &tool.outputs)
     {
@@ -278,7 +321,7 @@ fn execute(
         return Ok(());
     }
     let done =
-        runner::run(folder, &request, limit, cancel).and_then(|written| {
+        runner::run(folder, request, limit, cancel).and_then(|written| {
             match response::read(&written.response, &tool.outputs) {
                 Ok(result) => Ok((result, written)),
                 Err(error) => Err(Failure {

@@ -24,7 +24,11 @@ export const GROUPS: GroupSpec[] = [
       "guide/concepts",
     ],
   },
-  { label: "Using iwafune", ja: "使い方", slugs: ["guide/cli", "guide/gui"] },
+  {
+    label: "Using iwafune",
+    ja: "使い方",
+    slugs: ["guide/cli", "guide/gui", "guide/custom-analyses"],
+  },
   {
     label: "Analyses",
     ja: "解析",

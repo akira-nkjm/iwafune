@@ -1,12 +1,15 @@
-//! `fune tool`・`fune analyze tools.<ID>`（自作の解析）
+//! `fune tool …`・`fune analyze tools.<ID>`（自作の解析）
 
 use super::analyze::print_missing;
-use super::common::verdict_word_cell;
+use super::common::{verdict_word, verdict_word_cell};
 use super::interrupt;
-use crate::args::AnalyzeArgs;
+use crate::args::{AnalyzeArgs, ToolCmd};
 use crate::output::{C, Out};
 use fune_service::dto::AnalysisRunStatus;
-use fune_service::tool::{self, ApprovedTool, TOOL_PREFIX, ToolRun, ToolRunRequest};
+use fune_service::tool::{
+    self, ApprovalState, ApprovedTool, CreatedTool, KeptResult, Language, TOOL_PREFIX, ToolRun,
+    ToolRunRequest, ToolSummary,
+};
 use fune_service::units::quantity_auto;
 use fune_service::{ServiceError, Workspace};
 use serde_json::Value;
@@ -19,8 +22,96 @@ pub(super) fn is_tool(id: &str) -> bool {
     id.starts_with(TOOL_PREFIX)
 }
 
+/// `fune tool …`
+pub(super) fn tool(ws: &Workspace, command: &ToolCmd, out: &Out) -> anyhow::Result<u8> {
+    match command {
+        ToolCmd::Ls => ls(ws, out),
+        ToolCmd::New { id, rust } => {
+            let language = if *rust {
+                Language::Rust
+            } else {
+                Language::Python
+            };
+            created(&tool::new_tool(ws, id, language)?, out)
+        }
+        ToolCmd::Add { file, id } => created(&tool::add_tool(ws, file, id.as_deref())?, out),
+        ToolCmd::Approve { id } => approve(ws, id, out),
+    }
+}
+
+/// `fune tool ls`
+fn ls(ws: &Workspace, out: &Out) -> anyhow::Result<u8> {
+    let tools = tool::list_tools(ws)?;
+    if out.json {
+        out.json(&tools)?;
+        return Ok(0);
+    }
+    if tools.is_empty() {
+        println!("No analyses of your own yet; fune tool new <ID> creates one");
+        return Ok(0);
+    }
+    let mut t = out.table(&["ID", "Name", "Runs", "Code", "Results"]);
+    for tool in &tools {
+        t.row(vec![
+            C::Strong(tool.id.clone()),
+            C::Text(tool.label.clone().unwrap_or_default()),
+            C::Dim(tool.program.clone().unwrap_or_default()),
+            C::Text(code(tool)),
+            C::Text(results(&tool.results)),
+        ]);
+    }
+    t.print();
+    Ok(0)
+}
+
+/// 許可の状態か、動かせない理由。
+fn code(tool: &ToolSummary) -> String {
+    match (&tool.problem, tool.approval) {
+        (Some(problem), _) => problem.clone(),
+        (None, Some(ApprovalState::Approved)) => "approved".to_owned(),
+        (None, Some(ApprovalState::Changed)) => {
+            let changes = tool.changes.as_ref().map(tool::Changes::summary);
+            format!("needs approval again ({})", changes.unwrap_or_default())
+        }
+        (None, _) => "not approved".to_owned(),
+    }
+}
+
+/// ケースごとの、残っている結果（`hot: ok, no case: outdated`）。
+fn results(kept: &[KeptResult]) -> String {
+    let one = |r: &KeptResult| {
+        let state = match (r.current, r.verdict) {
+            (false, _) => "outdated",
+            (true, None) => "ok, no checks",
+            (true, Some(verdict)) => verdict_word(verdict),
+        };
+        format!("{}: {state}", r.case.as_deref().unwrap_or("no case"))
+    };
+    kept.iter().map(one).collect::<Vec<_>>().join("; ")
+}
+
+/// `fune tool new`・`fune tool add` の結果。
+fn created(c: &CreatedTool, out: &Out) -> anyhow::Result<u8> {
+    if out.json {
+        out.json(c)?;
+        return Ok(0);
+    }
+    out.ok(format!("Created {}", c.folder));
+    for file in &c.files {
+        println!("  {}", out.dim(file));
+    }
+    for note in &c.notes {
+        out.warn(note);
+    }
+    println!("Next:");
+    for step in &c.next {
+        println!("  {step}");
+    }
+    Ok(0)
+}
+
 /// `fune tool approve <ID>`
-pub(super) fn approve(ws: &Workspace, id: &str, out: &Out) -> anyhow::Result<u8> {
+fn approve(ws: &Workspace, id: &str, out: &Out) -> anyhow::Result<u8> {
     let approved = tool::approve_tool(ws, id)?;
     if out.json {
         out.json(&approved)?;
