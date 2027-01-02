@@ -2,7 +2,7 @@
 //! `to_cli` は読み直せる形、検査の誤りになる関節と無い部品は拒み、外す Op は関節の無い部品では何も変えない。
 
 use fune_model::design::{Joint, JointLaw, JointOverride, JointOverrideSite};
-use fune_model::value::{Quantity, RangeValue, Vector3};
+use fune_model::value::{Provenance, Quantity, RangeValue, Vector3};
 use fune_ops::{ApplyOptions, Op, OpError, apply, plan, to_cli};
 use fune_store::{Snapshot, load};
 use std::path::{Path, PathBuf};
@@ -73,6 +73,33 @@ fn a_joint_is_written_in_one_table_and_removed_again() {
     // 付けてから外すと、元の部品ファイルのまま
     let removed = plan(&snap, &[op, set("SAP_PY", None)]).unwrap();
     assert!(removed.changes.is_empty(), "{:?}", removed.changes);
+}
+
+/// `fune part joint` と GUI は関節を文字列から作り直すので、値と単位を変えていない量の出典は残り、変えた量の出典は消える。
+#[test]
+fn rewriting_a_joint_keeps_the_source_of_an_unchanged_quantity() {
+    let snap = snapshot();
+    let limited = |rate: f64, from: Option<Provenance>| Joint {
+        max_rate: Some(Quantity {
+            from,
+            ..Quantity::new(rate, "deg/s")
+        }),
+        ..tracking()
+    };
+    let source = Provenance {
+        note: Some("drive datasheet".into()),
+        ..Provenance::default()
+    };
+    let sourced = set("SAP_PY", Some(limited(0.5, Some(source.clone()))));
+    let after = |next: Joint| {
+        let p = plan(&snap, &[sourced.clone(), set("SAP_PY", Some(next))]).unwrap();
+        let joint = p.design.parts["SAP_PY"].joint.clone().unwrap();
+        joint.max_rate.unwrap().from
+    };
+    let mut other_axis = limited(0.5, None);
+    other_axis.axis = Vector3::unitless(0.0, 0.0, 1.0);
+    assert_eq!(after(other_axis), Some(source));
+    assert_eq!(after(limited(0.6, None)), None);
 }
 
 #[test]

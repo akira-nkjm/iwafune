@@ -237,17 +237,15 @@ fn summarize(
     let mut eol = vec![Vec::with_capacity(s.t.len()); n];
     let mut trace = s.albedo.map(|_| AlbedoTrace::new(n));
     let mut angle = vec![Vec::with_capacity(s.t.len()); n];
-    let mut traces = empty_traces(array, s.t.len());
+    let mut traces = JointTrace::empty(array, s.t.len());
     let mut state = array.joint_state_with(&case.joint_laws);
     let mut shadow_samples = ShadowSamples::new();
     let (mut eol_min, mut eol_max) = (f64::INFINITY, 0.0_f64);
     for (k, (&(sun, flux), &lit)) in s.points.iter().zip(&s.lit).enumerate() {
         // 関節は時系列の順に進める（太陽が軸の方向のサンプルは 1 つ前の角度を保つ）
-        array.advance_joints(&mut state, sun);
+        array.advance_joints(&mut state, s.t[k], sun);
         let normals = array.panel_normals(&state);
-        for (trace, &a) in traces.iter_mut().zip(state.angles()) {
-            trace.angle.push(a);
-        }
+        JointTrace::push(&mut traces, &state);
         let pose = shading.filter(|_| lit).map(|sh| sh.at(&state));
         let mut pb =
             array.panel_powers_at(pose.as_deref(), &normals, sun, 1.0, flux, SolarLife::Bol);
@@ -298,18 +296,6 @@ fn summarize(
     };
     let albedo = trace.map(|t| t.finish(array, &case.id, mean));
     (result, joints, albedo)
-}
-
-/// 関節ごとの空の角度の時系列（`capacity` サンプル分の余地つき）。
-fn empty_traces(array: &SolarArray, capacity: usize) -> Vec<JointTrace> {
-    array
-        .joints
-        .iter()
-        .map(|j| JointTrace {
-            id: j.id.clone(),
-            angle: Vec::with_capacity(capacity),
-        })
-        .collect()
 }
 
 #[cfg(test)]

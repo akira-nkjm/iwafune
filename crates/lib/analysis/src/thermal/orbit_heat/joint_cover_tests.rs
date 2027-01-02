@@ -37,6 +37,7 @@ fn network(joint: Option<(SolarJointLaw, Option<SolarJointRange>)>, alpha: f64) 
                 axis: Vec3::Y,
                 law,
                 range,
+                max_rate: None,
                 parts: vec!["W".to_owned()],
             })
             .into_iter()
@@ -80,6 +81,7 @@ fn tracking(range: Option<SolarJointRange>) -> Option<(SolarJointLaw, Option<Sol
 
 fn geometry(sun: Vec3) -> Geometry {
     Geometry {
+        t_s: 0.0,
         sun_dir: sun,
         sunlit: 1.0,
         solar_flux_w_m2: 1361.0,
@@ -167,9 +169,19 @@ fn tracking_pose_switches_the_emission_coefficient() {
         .resolve(CentralBody::Earth)
         .unwrap();
     let full = 0.8 * SIGMA_SB * 0.1;
-    let (_, at_z) = absorbed_posed(&net, &env, &geometry(Vec3::Z), &net.motion.at(Vec3::Z, &[]));
+    let (_, at_z) = absorbed_posed(
+        &net,
+        &env,
+        &geometry(Vec3::Z),
+        &net.motion.at(0.0, Vec3::Z, &[]),
+    );
     assert!(at_z.is_none());
-    let (_, at_x) = absorbed_posed(&net, &env, &geometry(Vec3::X), &net.motion.at(Vec3::X, &[]));
+    let (_, at_x) = absorbed_posed(
+        &net,
+        &env,
+        &geometry(Vec3::X),
+        &net.motion.at(0.0, Vec3::X, &[]),
+    );
     assert!((at_x.unwrap()[0] - full).abs() < 1e-12 * full);
 }
 
@@ -195,7 +207,7 @@ fn steady_coefficient_is_the_orbit_mean_of_the_sample_coefficients() {
     let per_sample: Vec<f64> = geo
         .iter()
         .map(|g| {
-            previous = net.motion.at(g.sun_dir, &previous);
+            previous = net.motion.at(g.t_s, g.sun_dir, &previous);
             net.space_at(&previous).map_or(net.space[0], |s| s[0])
         })
         .collect();
