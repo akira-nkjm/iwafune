@@ -39,6 +39,13 @@ describe("図の縮尺を合わせる相手", () => {
     expect(fitKey("current", 1, [1], [phases[2], phases[0]] as typeof phases)).toBe(before);
   });
 
+  it("すべてに合わせるときも、フェーズの並びだけが変わったら印は変わらない", () => {
+    const [a, b] = phases;
+    expect(fitKey("all", 0, [0, 1], [b, a] as typeof phases)).toBe(
+      fitKey("all", 0, [0, 1], phases),
+    );
+  });
+
   it("ID の無いフェーズどうしも、選び替えで印が変わる", () => {
     const unnamed = [
       { id: null, central: "earth" },
