@@ -175,7 +175,7 @@ function Space({ view, frame, enabled, current, t, fit, within, companion, tools
         rings={rings}
         fitRings
         fit={fit}
-        fitKey={`${fitKey(fit, current, enabled)}${companion ? "+rings" : ""}`}
+        fitKey={`${fitKey(fit, current, enabled, view.phases)}${companion ? "+rings" : ""}`}
         tools={tools}
         marks={marks}
         central={{
