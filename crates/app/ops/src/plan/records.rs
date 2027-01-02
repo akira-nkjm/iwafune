@@ -5,7 +5,7 @@ use super::removal::{Removal, refuse};
 use super::subdir::{move_file, placed_file};
 use crate::error::OpError;
 use fune_model::Design;
-use fune_model::design::maneuver::keep_provenance;
+use fune_model::design::provenance::keep_provenance;
 use fune_model::design::{Case, Harness, Maneuver, Source};
 use fune_store::Edits;
 use fune_store::layout;

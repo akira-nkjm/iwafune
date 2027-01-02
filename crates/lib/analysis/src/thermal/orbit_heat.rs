@@ -54,6 +54,8 @@ impl ThermalExposure {
 /// ある時刻の入熱の幾何（すべて機体座標系）。
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Geometry {
+    /// 元期からの経過 [s]（関節の角速度の上限に使う）
+    pub t_s: f64,
     /// 太陽方向（単位ベクトル）
     pub sun_dir: Vec3,
     /// 日照率（1 = 全日照）
@@ -68,6 +70,7 @@ impl Geometry {
     /// 時系列の 1 点から作る。
     pub fn from_sample(s: &TimelineSample) -> Self {
         Self {
+            t_s: s.t_s,
             sun_dir: s.sun_dir_body(),
             sunlit: s.sunlit,
             solar_flux_w_m2: solar_flux_w_m2(s.sun_distance_m),

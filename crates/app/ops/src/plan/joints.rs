@@ -5,12 +5,13 @@ use super::ids::{Record, found};
 use super::parts::existing_file;
 use crate::error::OpError;
 use fune_model::Design;
+use fune_model::design::provenance::keep_provenance;
 use fune_model::design::{Joint, JointOverride, JointOverrideSite};
 use fune_store::Edits;
 use fune_store::layout;
 use fune_store::write::{joint::set_joint_override, part as wpart, refs};
 
-/// 関節 `[joint]` を書く（`joint` が None なら外し、上書きも消す）。
+/// 関節 `[joint]` を書く（`joint` が None なら外し、上書きも消す）。値と単位が変わらない量は出典を保つ。
 pub(super) fn set(
     edits: &mut Edits,
     design: &Design,
@@ -21,10 +22,12 @@ pub(super) fn set(
     if joint.is_none() {
         refs::forget_joint(edits, design, part)?;
     }
-    Ok(wpart::set_joint(edits, &file, joint)?)
+    let old = design.parts.get(part).and_then(|p| p.joint.as_ref());
+    let kept = joint.map(|new| old.map_or_else(|| new.clone(), |old| keep_provenance(old, new)));
+    Ok(wpart::set_joint(edits, &file, kept.as_ref())?)
 }
 
-/// 則の上書きを書く（`over` が None なら消す。無ければ拒む）。
+/// 則の上書きを書く（`over` が None なら消す。無ければ拒む）。値と単位が変わらない量は出典を保つ。
 pub(super) fn set_override(
     edits: &mut Edits,
     design: &Design,
@@ -48,10 +51,12 @@ pub(super) fn set_override(
             (layout::mode_file(id), &m.joint, format!("mode `{id}`"))
         }
     };
-    if over.is_none() && !joints.contains_key(part) {
+    let old = joints.get(part);
+    if over.is_none() && old.is_none() {
         return Err(OpError::not_found(format!(
             "Joint override of part `{part}` in {place}"
         )));
     }
-    Ok(set_joint_override(edits, &file, part, over)?)
+    let kept = over.map(|new| old.map_or_else(|| new.clone(), |old| keep_provenance(old, new)));
+    Ok(set_joint_override(edits, &file, part, kept.as_ref())?)
 }
