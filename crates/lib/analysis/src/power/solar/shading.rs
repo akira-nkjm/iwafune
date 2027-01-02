@@ -111,7 +111,7 @@ impl<'a> SolarShading<'a> {
     }
 }
 
-/// 影の幾何に使う関節の角度。太陽追尾は最寄りの 5° の格子点に丸め（可動範囲の端を越える場合は端）、一定の角度はそのまま使う。
+/// 影の幾何に使う関節の角度。追尾は最寄りの 5° の格子点に丸め（可動範囲の端を越える場合は端）、一定の角度はそのまま使う。
 /// **影の姿勢の丸めは電源と熱で共有するこの関数だけ**。
 pub(crate) fn shadow_angle(
     law: &SolarJointLaw,
@@ -120,7 +120,9 @@ pub(crate) fn shadow_angle(
 ) -> f64 {
     match law {
         SolarJointLaw::Fixed { .. } => angle,
-        SolarJointLaw::SunTracking { .. } => nearest_tracking_angle(angle, range),
+        SolarJointLaw::SunTracking { .. } | SolarJointLaw::StationTracking { .. } => {
+            nearest_tracking_angle(angle, range)
+        }
     }
 }
 

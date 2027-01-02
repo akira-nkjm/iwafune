@@ -317,7 +317,7 @@ $\theta_\mathrm{limb}$ の第 2 項は円盤の見かけの角半径です。
 | 面積、圧力中心のずれ | $A_\mathrm D$、$A_\mathrm R$、$\mathbf l_\mathrm D$、$\mathbf l_\mathrm R$ | m²、m | `analysis.aocs.aero_area`、`srp_area`、`cp_offset_aero`、`cp_offset_srp`（機体座標。書かれた姿勢の重心からのずれ）。関節があるときは、可動範囲で最悪の重心で腕を取ります | サンプルごとに、その時刻の関節の角度に回した部品の箱から |
 | 残留ダイポール | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole`（機体座標） | 0 |
 | スラスタ | $f_i$、$\mathbf r_i$、$\mathbf F_i$ | 1、m、N | 役割 `thruster` の部品、配置、状態 `on` にいる台数（`counted_states`: `count`・`active`・`redundancy` で稼働台と予備機を分ける）と時間の割合（日照中はモードの割り当て、モードが蝕の上書きを持てば蝕の中は上書き後の割り当てで数え、推力誤差のトルクは点ごとの日照率で両者を重ねます。関節の可動範囲があるときは、重ねるのを重心の箱の頂点ごとに行って最大のものを使うので、日照中と蝕のトルクを別々の頂点から取ることはありません） | なし |
-| 太陽を追う関節 | $\dot\theta$ | rad/s | 有効な則の `[joint]` と、その `range`・`max_rate`（[model.md](../model.md) §7.12）、全部品の質量・外形・取付 | なし（駆動の反作用を考えない） |
+| 太陽か地上局を追う関節 | $\dot\theta$ | rad/s | 有効な則の `[joint]` と、その `range`・`max_rate`（[model.md](../model.md) §7.12）、全部品の質量・外形・取付 | なし（駆動の反作用を考えない） |
 
 係数がなければ項を省くので、$C_\mathrm D=2.2$ を仮定する `orbit.decay` とは異なります。
 
@@ -368,7 +368,7 @@ H_\mathrm J=\max_t\lVert\mathbf h_\mathrm J\rVert
 
 関節の角速度は、2 つのサンプルの間の角度の変化をその時間で割ったものです。取付の連鎖では親から子へ合成します。駆動の加速の時間は入力に無いので、$\boldsymbol\tau_\mathrm J$ は解析の時間刻みにわたる平均です。ホイールは $\mathbf R\mathbf H-\mathbf h_\mathrm J$ を持ち、$\boldsymbol\tau+\boldsymbol\tau_\mathrm J$ を出します。駆動は機体の中で角運動量をやり取りするだけなので、永年成分は変わりません。
 
-`range` のある追尾の関節は、太陽が裏へ回ると反対の端へ戻ります。`max_rate` があれば、その速さで戻ります。無ければ戻る速さが決まらないので、戻りを $\mathbf h_\mathrm J$ に入れず、判定 `joint_drive` が関節の名前を示します。
+`range` のある追尾の関節は、太陽が裏へ回ると反対の端へ戻ります。`max_rate` があれば、その速さで戻ります。無ければ戻る速さが決まらないので、戻りを $\mathbf h_\mathrm J$ に入れず、判定 `joint_drive` が関節の名前を示します。`station_tracking` の関節が、見え始めた局へ向き直す回転も同じ扱いです。
 
 **容量と間隔。** $\hat{\mathbf h}_\mathrm{sec}=\mathbf H_\mathrm{sec}/\lVert\mathbf H_\mathrm{sec}\rVert$、$\mathbf R_k$ をサンプル $k$ で ECI を機体座標へ回す回転とすると、容量は全姿勢にわたる方向別の容量 (3) の最小値です。
 

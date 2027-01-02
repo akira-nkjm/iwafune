@@ -7,7 +7,10 @@
 //! 合成します（`crate::joint::JointChain` と同じ規則）。影の姿勢にも同じ角度を使います。
 
 use super::{SolarArray, SolarPanel};
-use crate::joint::{JointDrive, JointLaws, SolarJointLaw, SolarJointRange, check_law_ids};
+use crate::joint::{
+    JointDrive, JointLaws, JointTargets, SolarJointLaw, SolarJointRange, check_law_ids,
+    station_note,
+};
 use crate::spec::{AnalysisError, Check, Verdict};
 use sat_astro::math::joint::{rotate_about, wrap_half_turn};
 use sat_astro::math::{Quat, Vec3};
@@ -45,10 +48,9 @@ pub struct SolarJoint {
 }
 
 impl SolarJoint {
-    /// 太陽追尾の関節に掛かる角速度の上限（一定の角度の関節と、上限の無い関節は `None`）。
+    /// 追尾の関節に掛かる角速度の上限（一定の角度の関節と、上限の無い関節は `None`）。
     pub(crate) fn tracking_rate(&self) -> Option<Qty<AngularVelocity>> {
-        self.max_rate
-            .filter(|_| matches!(self.law, SolarJointLaw::SunTracking { .. }))
+        self.max_rate.filter(|_| self.law.track().is_some())
     }
 
     fn drive(&self) -> JointDrive {
@@ -172,15 +174,23 @@ impl SolarArray {
             .try_for_each(|(j, law)| law.validate(&j.drive(), "Solar", &j.id))
     }
 
-    /// 時系列の次のサンプル（時刻 `t_s` [s]）へ進める（機体座標の太陽方向 `sun_dir_body`。長さは問わない）。
-    pub fn advance_joints(&self, state: &mut JointState, t_s: f64, sun_dir_body: Vec3) {
+    /// 時系列の次のサンプル（時刻 `t_s` [s]）へ進める。`targets` は関節が向く相手（太陽だけなら機体座標の太陽方向をそのまま渡せる。長さは問わない）。
+    pub fn advance_joints(
+        &self,
+        state: &mut JointState,
+        t_s: f64,
+        targets: impl Into<JointTargets>,
+    ) {
+        let targets = targets.into();
         let dt = state.t_s.replace(t_s).map(|last| t_s - last);
-        // 親の関節の向き（親は子より前にある）。子の軸と向ける方向は書かれた姿勢の値なので、太陽方向を親の動く前の座標へ戻す
+        // 親の関節の向き（親は子より前にある）。子の軸と向ける方向は書かれた姿勢の値なので、相手の方向を親の動く前の座標へ戻す
         let mut turned: Vec<Quat> = Vec::with_capacity(self.joints.len());
         for (i, (joint, law)) in self.joints.iter().zip(&state.laws).enumerate() {
             let parent = self.parent_of(i).map(|p| turned[p]);
-            let sun = parent.map_or(sun_dir_body, |q| q.rotate_inverse(sun_dir_body));
-            let step = law.step(&joint.drive(), sun, state.angles[i], dt);
+            let aim = targets
+                .aim(law)
+                .map(|a| parent.map_or(a.direction, |q| q.rotate_inverse(a.direction)));
+            let step = law.step(&joint.drive(), aim, state.angles[i], dt);
             state.angles[i] = step.angle;
             state.lags[i] = step.lag;
             let own = Quat::from_axis_angle(joint.axis, step.angle);
@@ -378,12 +388,13 @@ pub fn joint_check(array: &SolarArray) -> Option<Check> {
             limited.join(", ")
         )
     };
+    let station = station_note(array.joints.iter().map(|j| (j.id.as_str(), &j.law)));
     Some(Check::new(
         "joint_pose",
         "Joint pose",
         Verdict::Ok,
         format!(
-            "Power uses the joint angle on {ids} for solar incidence.{rate} {shadows}. Thermal external heating (direct solar, albedo, \
+            "Power uses the joint angle on {ids} for solar incidence.{rate}{station} {shadows}. Thermal external heating (direct solar, albedo, \
              planetary infrared, the direct-solar shadows between parts, covered and facing faces and emission to space) and the internal view factors follow the joint too; enclosure \
              radiation and conduction use the written pose. \
              The headline mass properties and RCS unloading apply the angle of a fixed joint and keep a tracking one at the written pose; the attitude analyses (slew time, reaction wheel \

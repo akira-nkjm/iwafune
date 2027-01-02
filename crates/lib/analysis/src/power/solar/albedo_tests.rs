@@ -36,6 +36,7 @@ fn array(panels: Vec<SolarPanel>, albedo: Option<SolarAlbedo>) -> SolarArray {
 /// 太陽がちょうど衛星の真上（直下点が真昼）にある時刻のサンプル。機体座標系 = ECI。
 fn subsolar_sample(altitude_m: f64) -> TimelineSample {
     TimelineSample {
+        central: sat_astro::ephem::CentralBody::Earth,
         t_s: 0.0,
         epoch: Epoch::parse("2027-04-01T00:00:00Z").unwrap(),
         r_eci: Vec3::new(R_EARTH + altitude_m, 0.0, 0.0),

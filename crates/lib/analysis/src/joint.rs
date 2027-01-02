@@ -5,6 +5,8 @@
 //!   `sat_astro::math::joint::align_angle`）。太陽が軸の方向にあって角度が決まらないときは 1 つ前のサンプルの角度を保つ
 //!   （最初のサンプルは 0。範囲があれば範囲に収める）。範囲があれば、範囲の中で理想に最も近い角度（`clamp_angle`）。
 //!   蝕の間も幾何のとおりに追う（太陽方向は日照率に関わらず時系列に入っている）。
+//! - `StationTracking`: `track` を、見えている地上局のうち仰角が最も高い局へ同じように向ける（`sat_astro::ground::station_in_view`）。
+//!   どの局も見えない間と、時系列の無い評価（太陽方向だけを与えるケース）では、1 つ前の角度を保つ。
 //! - `Fixed`: 一定の角度。
 //! - 駆動の角速度の上限（`max_rate`。任意）があれば、追尾の角度は 1 つ前のサンプルの角度から `max_rate × 経過時間` までしか動かない
 //!   （[`SolarJointLaw::step`]）。上限が無ければいつも理想の角度に追い付く。範囲が 1 回転を超えるなら、
@@ -13,6 +15,7 @@
 //! 関節が連鎖するとき（[`JointChain`]）は、親の姿勢で子の軸・支点・向ける方向を動かしながら、親から子へ合成する。
 
 use crate::spec::{AnalysisError, Channel, ChannelKind};
+use sat_astro::ground::GroundStation;
 use sat_astro::math::Vec3;
 use sat_astro::math::joint::{RigidMotion, align_angle, clamp_angle, nearest_turn, wrap_half_turn};
 use sat_units::typed::{Angle, AngularVelocity, Qty};
@@ -20,7 +23,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod rates;
+#[cfg(test)]
+mod station_tests;
+mod targets;
 pub(crate) use rates::JointRates;
+pub use targets::JointTargets;
 
 /// 関節の角度を決める則。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -29,6 +36,11 @@ pub(crate) use rates::JointRates;
 pub enum SolarJointLaw {
     /// 部品座標（ここでは機体座標）の方向 `track` を太陽に向ける
     SunTracking { track: Vec3 },
+    /// 方向 `track` を、`stations` のうち見えていて仰角が最も高い地上局に向ける。見えない間は最後の角度を保つ
+    StationTracking {
+        track: Vec3,
+        stations: Vec<GroundStation>,
+    },
     /// 一定の角度
     Fixed { angle: Qty<Angle> },
 }
@@ -50,6 +62,24 @@ pub(crate) fn check_law_ids<'a>(
         ))),
         None => Ok(()),
     }
+}
+
+/// 地上局を追う関節があれば、その角度の決まり方の文（前に空白を 1 つ置く。無ければ空）。
+pub(crate) fn station_note<'a>(
+    joints: impl Iterator<Item = (&'a str, &'a SolarJointLaw)>,
+) -> String {
+    let ids: Vec<&str> = joints
+        .filter(|(_, law)| matches!(law, SolarJointLaw::StationTracking { .. }))
+        .map(|(id, _)| id)
+        .collect();
+    if ids.is_empty() {
+        return String::new();
+    }
+    format!(
+        " {} turns toward the ground station in view with the highest elevation, and keeps its last angle while no station is in view \
+         (the starting angle where only a Sun direction is given, without an orbit).",
+        ids.join(", ")
+    )
 }
 
 /// 動ける角度の範囲（`min < max`）。
@@ -77,23 +107,31 @@ pub(crate) struct JointStep {
 }
 
 impl SolarJointLaw {
+    /// 方向 `track` を相手に向ける則の `track`（一定の角度の則は `None`）。
+    pub fn track(&self) -> Option<Vec3> {
+        match self {
+            Self::SunTracking { track } | Self::StationTracking { track, .. } => Some(*track),
+            Self::Fixed { .. } => None,
+        }
+    }
+
     /// 1 つ前の角度 `previous` から `dt` [s] 後の角度。**角速度の上限を掛けるのはここだけ**（電源・影・熱・センサの視野が共有する）。
     /// `dt` が `None`（最初のサンプル）なら、上限によらず則の求める角度。範囲があれば範囲の中だけを通り、無ければ近いほうの向きに回る。
     /// 上限のある関節の範囲が 1 回転を超えるなら、同じ向きになる角度のうち `previous` に近いほうへ回る。
-    /// 一定の角度の則には上限を掛けない。
+    /// 一定の角度の則には上限を掛けない。`aim` は向ける相手の方向（軸と同じ座標系）で、相手が無ければ `None`。
     pub(crate) fn step(
         &self,
         drive: &JointDrive,
-        sun: Vec3,
+        aim: Option<Vec3>,
         previous: f64,
         dt: Option<f64>,
     ) -> JointStep {
-        let target = self.angle_for(drive.axis, drive.range, sun, previous);
+        let target = self.angle_for(drive.axis, drive.range, aim, previous);
         let caught_up = JointStep {
             angle: target,
             lag: 0.0,
         };
-        let (Some(rate), Some(dt), Self::SunTracking { .. }) = (drive.max_rate, dt, self) else {
+        let (Some(rate), Some(dt), Some(_)) = (drive.max_rate, dt, self.track()) else {
             return caught_up;
         };
         let target = drive.range.map_or(target, |r| {
@@ -120,27 +158,27 @@ impl SolarJointLaw {
         }
     }
 
-    /// 最初の角度。太陽追尾は 0 を可動範囲に収める。
+    /// 最初の角度。追尾は 0 を可動範囲に収める。
     pub(crate) fn initial_angle(&self, range: Option<SolarJointRange>) -> f64 {
         match self {
             Self::Fixed { angle } => angle.value(),
-            Self::SunTracking { .. } => fit(range, 0.0),
+            Self::SunTracking { .. } | Self::StationTracking { .. } => fit(range, 0.0),
         }
     }
 
-    /// 太陽方向に対する角度。角度が決まらなければ直前の角度を保つ。
+    /// 相手の方向 `aim` に対する角度。角度が決まらなければ直前の角度を保つ。
     fn angle_for(
         &self,
         axis: Vec3,
         range: Option<SolarJointRange>,
-        sun: Vec3,
+        aim: Option<Vec3>,
         previous: f64,
     ) -> f64 {
         match self {
             Self::Fixed { angle } => angle.value(),
-            Self::SunTracking { track } => {
-                align_angle(axis, *track, sun).map_or(previous, |ideal| fit(range, ideal))
-            }
+            Self::SunTracking { track } | Self::StationTracking { track, .. } => aim
+                .and_then(|aim| align_angle(axis, *track, aim))
+                .map_or(previous, |ideal| fit(range, ideal)),
         }
     }
 
@@ -163,10 +201,11 @@ impl SolarJointLaw {
         if axis.normalized().is_none() {
             return bad("axis is a zero vector");
         }
-        if let SolarJointLaw::SunTracking { track } = self
-            && track.normalized().is_none()
-        {
+        if self.track().is_some_and(|t| t.normalized().is_none()) {
             return bad("track is a zero vector");
+        }
+        if matches!(self, Self::StationTracking { stations, .. } if stations.is_empty()) {
+            return bad("tracks a ground station, but no station is given");
         }
         if let Some(r) = range {
             let (min, max) = (r.min.value(), r.max.value());
@@ -220,9 +259,9 @@ pub struct ThermalJoint {
 }
 
 impl ThermalJoint {
-    /// 運用中に駆動で回るか（太陽を追う則。一定の角度の関節は回らない）。
+    /// 運用中に駆動で回るか（太陽か地上局を追う則。一定の角度の関節は回らない）。
     pub fn is_driven(&self) -> bool {
-        matches!(self.law, SolarJointLaw::SunTracking { .. })
+        self.law.track().is_some()
     }
 
     fn drive(&self) -> JointDrive {
@@ -328,27 +367,38 @@ impl JointChain {
         poses
     }
 
-    /// 時刻 `t_s` [s]、太陽方向 `sun`（機体座標）での関節の姿勢。角度の則は電源と同じ `SolarJointLaw::step`
+    /// 時刻 `t_s` [s] に、向ける相手が `targets` にあるときの関節の姿勢（太陽だけなら太陽方向（機体座標）をそのまま渡せる）。角度の則は電源と同じ `SolarJointLaw::step`
     /// （追尾の角度を求める計算はそこだけ）。未定義の角度は前の出力サンプル `previous` での角度を保ち、角速度の上限も
     /// `previous` からの経過時間で掛ける（空なら最初のサンプル）。
-    pub(crate) fn at(&self, t_s: f64, sun: Vec3, previous: &[JointPose]) -> Vec<JointPose> {
+    pub(crate) fn at(
+        &self,
+        t_s: f64,
+        targets: impl Into<JointTargets>,
+        previous: &[JointPose],
+    ) -> Vec<JointPose> {
+        let targets = targets.into();
         self.compose(t_s, |i, parent| {
             let j = &self.joints[i];
             let last = previous.get(i);
             let kept = last.map_or_else(|| j.law.initial_angle(j.range), |p| p.angle);
-            let sun = parent.rotation.rotate_inverse(sun);
+            let aim = targets
+                .aim(&j.law)
+                .map(|a| parent.rotation.rotate_inverse(a.direction));
             j.law
-                .step(&j.drive(), sun, kept, last.map(|p| t_s - p.t_s))
+                .step(&j.drive(), aim, kept, last.map(|p| t_s - p.t_s))
                 .angle
         })
     }
 
-    /// 時刻の順の（時刻 [s]、太陽方向（機体座標））の列での、時刻ごとの関節の姿勢（[`JointChain::at`] を順に進める）。
-    pub(crate) fn over(&self, samples: impl Iterator<Item = (f64, Vec3)>) -> Vec<Vec<JointPose>> {
+    /// 時刻の順の（時刻 [s]、向ける相手）の列での、時刻ごとの関節の姿勢（[`JointChain::at`] を順に進める）。
+    pub(crate) fn over<T: Into<JointTargets>>(
+        &self,
+        samples: impl Iterator<Item = (f64, T)>,
+    ) -> Vec<Vec<JointPose>> {
         let mut previous = Vec::new();
         samples
-            .map(|(t_s, sun)| {
-                previous = self.at(t_s, sun, &previous);
+            .map(|(t_s, targets)| {
+                previous = self.at(t_s, targets, &previous);
                 previous.clone()
             })
             .collect()

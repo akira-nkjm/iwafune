@@ -105,7 +105,7 @@ export const componentsEn: typeof componentsJa = {
       axis: "Axis (part frame)",
       axisHint: "Rotation axis as x y z, e.g. 0 1 0",
       track: "Tracked direction (part frame)",
-      trackHint: "The part direction turned toward the Sun, e.g. 1 0 0",
+      trackHint: "The part direction turned toward the Sun or the ground station, e.g. 1 0 0",
       angle: "Angle",
       angleHint: "Fixed angle with a unit; empty is 0 deg",
       range: "Range",

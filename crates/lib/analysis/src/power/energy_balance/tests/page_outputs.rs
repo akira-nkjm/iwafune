@@ -65,6 +65,7 @@ fn output_limits_mode_loads_and_eclipses_by_hand() {
         .into_iter()
         .enumerate()
         .map(|(index, sunlit)| TimelineSample {
+            central: sat_astro::ephem::CentralBody::Earth,
             t_s: index as f64 * 10.0,
             epoch: i.timeline.orbit().epoch().plus_seconds(index as f64 * 10.0),
             r_eci: Vec3::X,

@@ -10,6 +10,7 @@ use super::solar::{
 };
 mod albedo;
 use super::solar::{JointLaws, ShadowSamples, SolarShading};
+use crate::joint::JointTargets;
 use crate::spec::{
     Analysis, AnalysisArea, AnalysisError, AnalysisKind, System, is_sunlit, masked_time_mean,
 };
@@ -243,7 +244,11 @@ fn summarize(
     let (mut eol_min, mut eol_max) = (f64::INFINITY, 0.0_f64);
     for (k, (&(sun, flux), &lit)) in s.points.iter().zip(&s.lit).enumerate() {
         // 関節は時系列の順に進める（太陽が軸の方向のサンプルは 1 つ前の角度を保つ）
-        array.advance_joints(&mut state, s.t[k], sun);
+        let targets = s
+            .timeline
+            .get(k)
+            .map_or_else(|| sun.into(), JointTargets::from);
+        array.advance_joints(&mut state, s.t[k], targets);
         let normals = array.panel_normals(&state);
         JointTrace::push(&mut traces, &state);
         let pose = shading.filter(|_| lit).map(|sh| sh.at(&state));

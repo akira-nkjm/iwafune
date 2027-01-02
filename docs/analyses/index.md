@@ -79,7 +79,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | | `power.energy_balance` | T | Battery charge and energy balance, with an optional joint law per mode |
 | | `power.sizing` | S | Required array area and battery capacity, with an optional joint law per mode |
 | | `power.thrust_balance` | T | Battery balance during firing, with duty averaging for unrestricted partial firing |
-| | `power.joint_drive` | S | Turns and drive time of Sun-tracking joints per mode, and the mission turns against the rating |
+| | `power.joint_drive` | S | Turns and drive time of tracking joints per mode, and the mission turns against the rating |
 | [Propulsion](propulsion.md) | `propulsion.dv_budget` | S | Delta-v budget |
 | | `propulsion.launch_window` | S | Transfer dates, costs and a departure-plane note |
 | | `propulsion.maneuvers` | S | Maneuver results in flight order, with dated departure checks |

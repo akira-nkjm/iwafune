@@ -156,6 +156,7 @@ mod tests {
 
     fn sample(t_s: f64, r: Vec3, v: Vec3, sun: Vec3, sunlit: f64) -> TimelineSample {
         TimelineSample {
+            central: crate::ephem::CentralBody::Earth,
             t_s,
             epoch: Epoch::parse("2027-06-01T00:00:00Z").expect("epoch"),
             r_eci: r,

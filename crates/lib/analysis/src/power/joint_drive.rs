@@ -1,6 +1,6 @@
 //! 関節の駆動の時間・電力と寿命（`power.joint_drive`）。
 //!
-//! 姿勢則を持つモードごとに、太陽を追う関節（`[joint]`）が 1 日に回る量を軌道の時系列から求める。角度の則と角速度の上限は
+//! 姿勢則を持つモードごとに、太陽か地上局を追う関節（`[joint]`）が 1 日に回る量を軌道の時系列から求める。角度の則と角速度の上限は
 //! 電源・熱と同じ（[`crate::joint`]）。
 //!
 //! - **駆動の電力は、関節を持つ部品のモードの状態で書く**（状態 [`DRIVING_STATE`] の消費電力と、モードでその状態にある時間の割合）。
@@ -134,8 +134,8 @@ impl Analysis for JointDrive {
     const AREA: AnalysisArea = AnalysisArea::System(System::Power);
     const KIND: AnalysisKind = AnalysisKind::Steady;
     const DESCRIPTION: &'static str =
-        "太陽を追う関節の、モードごとの回転数と駆動の時間、ミッション期間の総回転数と定格の比較";
-    const DESCRIPTION_EN: &'static str = "Turns and drive time of the Sun-tracking joints per mode, and the turns over the mission against the rating";
+        "追尾する関節の、モードごとの回転数と駆動の時間、ミッション期間の総回転数と定格の比較";
+    const DESCRIPTION_EN: &'static str = "Turns and drive time of the tracking joints per mode, and the turns over the mission against the rating";
 
     type Input = JointDriveInput;
     type Output = JointDriveOutput;
@@ -200,7 +200,7 @@ fn joints_in(input: &JointDriveInput, case: &JointDriveCase) -> Vec<ThermalJoint
         .collect()
 }
 
-/// どれかのモードで太陽を追う関節（入力の順）。
+/// どれかのモードで追尾する関節（入力の順）。
 fn driven(input: &JointDriveInput) -> Vec<&str> {
     let per_case: Vec<_> = input.cases.iter().map(|c| joints_in(input, c)).collect();
     input
@@ -212,7 +212,7 @@ fn driven(input: &JointDriveInput) -> Vec<&str> {
         .collect()
 }
 
-/// 1 つのモードの、どれかのモードで太陽を追う関節ごとの行。
+/// 1 つのモードの、どれかのモードで追尾する関節ごとの行。
 fn uses(
     input: &JointDriveInput,
     case: &JointDriveCase,
@@ -225,8 +225,7 @@ fn uses(
     let mode = find_mode(&input.modes, &case.mode)?;
     let chain = JointChain::new("Drive", &joints_in(input, case), std::iter::empty())?;
     let samples = timeline::build_at_orbit_boundaries(&case.timeline)?;
-    let suns = samples.iter().map(|s| (s.t_s, s.sun_dir_body()));
-    let poses = chain.over(suns);
+    let poses = chain.over(samples.iter().map(|s| (s.t_s, s)));
     let t: Vec<f64> = samples.iter().map(|s| s.t_s).collect();
     let lit: Vec<bool> = samples.iter().map(is_sunlit).collect();
     let ranges = orbit_ranges(&t, case.timeline.orbit().cycle());

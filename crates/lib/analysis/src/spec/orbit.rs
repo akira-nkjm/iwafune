@@ -229,6 +229,7 @@ mod tests {
     fn sunlit_at_the_middle_of_the_penumbra() {
         // 日照率 0.5（半影の中央）からが日照中
         let sample = |sunlit: f64| TimelineSample {
+            central: sat_astro::ephem::CentralBody::Earth,
             t_s: 0.0,
             epoch: sat_astro::time::Epoch::parse("2027-04-01T00:00:00Z").unwrap(),
             r_eci: sat_astro::math::Vec3::X,

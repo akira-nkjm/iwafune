@@ -30,6 +30,7 @@ fn earth_limb_angle_by_hand() {
     let r = R_EARTH + 500e3;
     let g = Geometry {
         sun_body: Vec3::X,
+        targets: Vec3::X.into(),
         sun_visible: true,
         nadir_body: -Vec3::Z,
         central_radius_rad: (R_EARTH / r).asin(),
@@ -72,6 +73,7 @@ fn isolated_intrusions_match_trapezoidal_sample_weights() {
     let t = [0.0, 10.0, 20.0, 30.0, 36.0];
     let geometry = [true, false, true, false, true].map(|sun_visible| Geometry {
         sun_body: Vec3::Z,
+        targets: Vec3::Z.into(),
         sun_visible,
         nadir_body: Vec3::X,
         central_radius_rad: 0.5,
@@ -192,6 +194,7 @@ fn per_body_limit_judges_only_that_body() {
     let t = [0.0, 10.0, 20.0];
     let geometry = [0, 1, 2].map(|_| Geometry {
         sun_body: -Vec3::Z,
+        targets: (-Vec3::Z).into(),
         sun_visible: true,
         nadir_body: Vec3::Z,
         central_radius_rad: 0.5,

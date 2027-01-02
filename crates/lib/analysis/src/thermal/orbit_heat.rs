@@ -8,6 +8,7 @@
 //! アルベドは「形態係数 × max(0, 衛星の位置と太陽方向の cos)」で近似する（概念設計の精度）。天体の赤外放射は
 //! 同じ cos（直下点の太陽天頂角）で天体ごとのモデル（`thermal::planet`）から求める。環境の値は `thermal::environment`。
 
+use crate::joint::JointTargets;
 use crate::spec::AnalysisError;
 pub use crate::thermal::environment::{
     DEFAULT_SPACE_TEMPERATURE_K, ThermalEnvironment, ThermalEnvironmentUsed,
@@ -58,6 +59,8 @@ pub(crate) struct Geometry {
     pub t_s: f64,
     /// 太陽方向（単位ベクトル）
     pub sun_dir: Vec3,
+    /// 関節が向く相手
+    pub targets: JointTargets,
     /// 日照率（1 = 全日照）
     pub sunlit: f64,
     /// 太陽光の強さ [W/m²]（環境の既定値に使う）
@@ -72,6 +75,7 @@ impl Geometry {
         Self {
             t_s: s.t_s,
             sun_dir: s.sun_dir_body(),
+            targets: s.into(),
             sunlit: s.sunlit,
             solar_flux_w_m2: solar_flux_w_m2(s.sun_distance_m),
             r_m: Some(s.to_body(s.r_eci)),

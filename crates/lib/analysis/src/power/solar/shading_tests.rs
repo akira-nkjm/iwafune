@@ -312,6 +312,7 @@ fn tracking_generation_uses_the_moved_shadows_and_reports_the_same_samples() {
         .map(|(i, deg)| {
             let angle = deg.to_radians();
             TimelineSample {
+                central: sat_astro::ephem::CentralBody::Earth,
                 t_s: i as f64,
                 epoch: sat_astro::time::Epoch { j2000_s: 0.0 },
                 r_eci: Vec3::X,

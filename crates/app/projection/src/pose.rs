@@ -111,6 +111,7 @@ pub(crate) fn unit_axis(part: &str, axis: Vec3, m: &mut MissingInputs) -> Option
 }
 
 /// 関節の支点・軸・角度の則・可動範囲を、有効な形態の機体座標系で渡す。則は有効な形態とモードのもの（`Context::joint`）。
+/// 地上局を追う則の局は空のまま渡す（可動範囲だけを見る解析は局を読まない。時刻ごとの角度には [`timed_motion`]）。
 pub(crate) fn joint_motion(
     ctx: &Context<'_>,
     id: &str,
@@ -129,6 +130,14 @@ pub(crate) fn joint_motion(
                 "A sun_tracking joint needs `track` (the part-frame direction to turn toward the Sun)",
             )?),
         },
+        JointLaw::StationTracking => SolarJointLaw::StationTracking {
+            track: body(m.need(
+                joint.track,
+                law_at,
+                "A station_tracking joint needs `track` (the part-frame direction to turn toward the ground station)",
+            )?),
+            stations: Vec::new(),
+        },
         JointLaw::Fixed => SolarJointLaw::Fixed {
             angle: Qty::from_raw(m.need(
                 joint.angle,
@@ -141,8 +150,24 @@ pub(crate) fn joint_motion(
     Some((pivot, axis, law, range))
 }
 
+/// [`joint_motion`] に、地上局を追う則の局（通信の解析が使う局 [`Context::comm_stations`]）を入れたもの。時刻の順に角度を進める解析が使う。
+fn timed_motion(
+    ctx: &Context<'_>,
+    id: &str,
+    m: &mut MissingInputs,
+) -> Option<(Vec3, Vec3, SolarJointLaw, Option<SolarJointRange>)> {
+    let (pivot, axis, mut law, range) = joint_motion(ctx, id, m)?;
+    if let SolarJointLaw::StationTracking { stations, .. } = &mut law {
+        *stations = ctx.comm_stations(m);
+        if stations.is_empty() {
+            return None;
+        }
+    }
+    Some((pivot, axis, law, range))
+}
+
 /// 部品 `part` を動かす `fixed` の関節（部品自身と取付の祖先）が、書かれた姿勢から書かれた角度まで動かす運動。動かなければ `None`
-/// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。`sun_tracking` の関節は動かさない（角度 0）。
+/// （`fixed` の関節が無い・角度が 0）。連鎖した関節は近いほうから順に重ねる。追尾の関節は動かさない（角度 0）。
 /// 読めない角度・ゼロの軸・範囲の外の角度は、関節を持つ部品を名指しして不足入力に記録し、その関節を重ねない。
 /// **質量特性・姿勢の解析・形状データの書き出しで `fixed` の角度の姿勢を決めるのはここだけ**（質量特性の見出し・可動範囲の走査の支点と軸・スラスタ・箱が共有する。
 /// 電源・熱・センサの視野は、追尾の関節と合わせて解析の側で姿勢を合成する）。
@@ -238,7 +263,7 @@ pub(crate) fn joint_laws_in<'j>(
     joints
         .into_iter()
         .filter_map(|(id, written)| {
-            let (_, _, law, _) = joint_motion(&ctx, id, m)?;
+            let (_, _, law, _) = timed_motion(&ctx, id, m)?;
             (law != *written).then(|| (id.clone(), law))
         })
         .collect()
@@ -266,7 +291,7 @@ pub(crate) fn joints_of(
         .into_iter()
         .filter_map(|(id, (parent, parts))| {
             let max_rate = joint_max_rate(ctx, id, m);
-            let (pivot, axis, law, range) = joint_motion(ctx, id, m)?;
+            let (pivot, axis, law, range) = timed_motion(ctx, id, m)?;
             Some(ThermalJoint {
                 id: id.to_owned(),
                 parent: parent.map(str::to_owned),

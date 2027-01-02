@@ -160,19 +160,23 @@ fn check_law(
         .track
         .as_ref()
         .and_then(|t| direction(ctx, at, "track", t));
-    match joint.law {
-        JointLaw::SunTracking => {
-            check_tracking(ctx, at, joint, axis, track);
-        }
-        JointLaw::Fixed => {
-            if joint.track.is_some() {
-                unused(ctx, at, "track", "fixed");
-            }
-        }
+    if joint.law.is_tracking() {
+        check_tracking(ctx, at, joint, axis, track);
+    } else if joint.track.is_some() {
+        unused(ctx, at, "track", joint.law.as_str());
+    }
+    if joint.law == JointLaw::StationTracking && ctx.design.conditions.ground.is_empty() {
+        ctx.warning(
+            "joint.station_missing",
+            &at.entity,
+            &at.key("law"),
+            Some(at.target.clone()),
+            "A station_tracking joint needs a ground station (conditions/ground/<id>.toml)",
+        );
     }
     if let Some(angle) = &joint.angle {
-        if joint.law == JointLaw::SunTracking {
-            unused(ctx, at, "angle", "sun_tracking");
+        if joint.law.is_tracking() {
+            unused(ctx, at, "angle", joint.law.as_str());
         }
         check_angle(ctx, at, angle, range);
     } else if joint.law == JointLaw::Fixed {
@@ -213,7 +217,7 @@ fn direction(ctx: &mut Ctx, at: &At, key: &str, v: &Vector3) -> Option<[f64; 3]>
     unit
 }
 
-/// 太陽追尾: `track` が要り、軸と平行でない。
+/// 追尾の則: `track` が要り、軸と平行でない。
 fn check_tracking(
     ctx: &mut Ctx,
     at: &At,
@@ -227,7 +231,11 @@ fn check_tracking(
             &at.entity,
             &at.key("law"),
             Some(at.target.clone()),
-            "A sun_tracking joint needs `track`, the part-frame direction to turn toward the Sun",
+            format!(
+                "A {} joint needs `track`, the part-frame direction to turn toward {}",
+                joint.law.as_str(),
+                aimed_at(joint.law)
+            ),
         );
         return;
     }
@@ -246,8 +254,19 @@ fn check_tracking(
             &at.entity,
             &at.key("track"),
             Some(at.target.clone()),
-            "The joint `track` is parallel to its axis, so turning about the axis cannot move it toward the Sun",
+            format!(
+                "The joint `track` is parallel to its axis, so turning about the axis cannot move it toward {}",
+                aimed_at(joint.law)
+            ),
         );
+    }
+}
+
+/// 追尾の則が `track` を向ける相手。
+fn aimed_at(law: JointLaw) -> &'static str {
+    match law {
+        JointLaw::StationTracking => "the ground station",
+        JointLaw::SunTracking | JointLaw::Fixed => "the Sun",
     }
 }
 

@@ -317,7 +317,7 @@ Disturbance torques push momentum into the wheels. The analysis estimates how mu
 | Areas, centre-of-pressure offsets | $A_\mathrm D$, $A_\mathrm R$, $\mathbf l_\mathrm D$, $\mathbf l_\mathrm R$ | m², m | `analysis.aocs.aero_area`, `srp_area`, `cp_offset_aero`, `cp_offset_srp` (body frame; the offset is from the written-pose centre of mass). With a joint, the arm is taken at the worst centre of mass over the range | From the part boxes at each sample, turned to the joint angles of that sample |
 | Residual dipole | $\mathbf m$ | A·m² | `analysis.aocs.residual_dipole` (body frame) | 0 |
 | Thrusters | $f_i$, $\mathbf r_i$, $\mathbf F_i$ | 1, m, N | Parts with role `thruster`, placement, units firing (`counted_states`: active units and spares by `count`, `active` and `redundancy`) and their fraction of time in state `on` (the mode's assignments for sunlit time and, when the mode has an eclipse override, the overridden assignments for eclipse; the thrust-error torque of each sample blends the two by its sunlit fraction; with a joint range the blend is taken at each corner of the centre-of-mass box and the largest result is used, so the sunlit and eclipse torques are never taken from different corners) | None |
-| Joints that track the Sun | $\dot\theta$ | rad/s | `[joint]` with the law in effect, its `range` and `max_rate` ([model.md](../model.md) §7.12), and the mass, size and mount of every part | None: no drive reaction |
+| Joints that track the Sun or a ground station | $\dot\theta$ | rad/s | `[joint]` with the law in effect, its `range` and `max_rate` ([model.md](../model.md) §7.12), and the mass, size and mount of every part | None: no drive reaction |
 
 Unlike `orbit.decay`, absent coefficients omit a term instead of assuming $C_\mathrm D=2.2$.
 
@@ -368,7 +368,7 @@ H_\mathrm J=\max_t\lVert\mathbf h_\mathrm J\rVert
 
 The joint rate is the change of the joint angle between two samples divided by the time between them, and the rates of a mount chain are composed from parent to child. The input has no acceleration time of a drive, so $\boldsymbol\tau_\mathrm J$ is the mean over the time step of the analysis. The wheels hold $\mathbf R\mathbf H-\mathbf h_\mathrm J$ and produce $\boldsymbol\tau+\boldsymbol\tau_\mathrm J$. The secular growth does not change, because a drive only exchanges momentum inside the spacecraft.
 
-A tracking joint with a `range` returns to the other end when the Sun passes behind it. With a `max_rate` the return runs at that rate. Without one its speed is unknown, so the return is left out of $\mathbf h_\mathrm J$, and the check `joint_drive` names the joint.
+A tracking joint with a `range` returns to the other end when the Sun passes behind it. With a `max_rate` the return runs at that rate. Without one its speed is unknown, so the return is left out of $\mathbf h_\mathrm J$, and the check `joint_drive` names the joint. The turn of a `station_tracking` joint to a station that comes into view is treated in the same way.
 
 **Capacity and interval.** With $\hat{\mathbf h}_\mathrm{sec}=\mathbf H_\mathrm{sec}/\lVert\mathbf H_\mathrm{sec}\rVert$ and $\mathbf R_k$ rotating ECI into the body frame at sample $k$, the capacity is the smallest directional capacity (3) over all attitudes:
 

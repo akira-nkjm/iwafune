@@ -17,7 +17,7 @@ pub use orbit_plane::{OrbitPlaneTrack, orbit_plane_track};
 
 use crate::AstroError;
 use crate::attitude::{AttitudeContext, AttitudeLaw, body_to_eci};
-use crate::ephem::Body;
+use crate::ephem::{Body, CentralBody};
 use crate::math::{Quat, Vec3};
 use crate::orbit::{OrbitState, Trajectory, raan_for_beta};
 use crate::shadow::{ShadowFactors, ShadowModel, shadow_factors};
@@ -151,6 +151,8 @@ impl TimelineSpec {
 /// 時系列の 1 点。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TimelineSample {
+    /// 軌道の中心天体
+    pub central: CentralBody,
     /// 元期からの経過 [s]
     pub t_s: f64,
     pub epoch: Epoch,
@@ -241,6 +243,7 @@ fn sample(spec: &TimelineSpec, point: &OrbitPoint) -> TimelineSample {
     let sun_distance_m = to_sun.norm();
     let sun_dir_eci = to_sun.normalized().unwrap_or(Vec3::X);
     TimelineSample {
+        central,
         t_s,
         epoch,
         r_eci: state.r_eci,

@@ -11,8 +11,8 @@ export interface JointForm {
   maxRate: string;
 }
 
-/** 太陽に向ける則（`track` を使う）と一定の角度の則（`angle` を使う）。綴りが変われば型で気づく */
-export const TRACKING_LAW = "sun_tracking" satisfies JointLaw;
+/** 太陽か地上局に向ける則（`track` を使う）と一定の角度の則（`angle` を使う）。綴りが変われば型で気づく */
+const TRACKING_LAWS: readonly string[] = ["sun_tracking", "station_tracking"] satisfies JointLaw[];
 export const FIXED_LAW = "fixed" satisfies JointLaw;
 
 /** 欄の初期値: 今の関節（API が返した書き方）。関節が無ければすべて空 */
@@ -40,7 +40,7 @@ export function sameJointForm(a: JointForm, b: JointForm): boolean {
 
 /** 則によって使う欄（軸・範囲・角速度の上限はどの則でも使う） */
 export function appliesTo(law: string): { track: boolean; angle: boolean } {
-  return { track: law === TRACKING_LAW, angle: law === FIXED_LAW };
+  return { track: TRACKING_LAWS.includes(law), angle: law === FIXED_LAW };
 }
 
 /**

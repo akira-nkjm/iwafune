@@ -82,6 +82,7 @@ fn geometry(sun: Vec3) -> Geometry {
     Geometry {
         t_s: 0.0,
         sun_dir: sun,
+        targets: sun.into(),
         sunlit: 1.0,
         solar_flux_w_m2: 1361.0,
         r_m: None,

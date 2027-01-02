@@ -13,7 +13,7 @@ export type Joint = {
  */
 axis: Vector3, law: JointLaw, 
 /**
- * 太陽に向ける部品座標の方向（`sun_tracking` のとき必須。無次元）
+ * 太陽か地上局に向ける部品座標の方向（`sun_tracking` と `station_tracking` のとき必須。無次元）
  */
 track?: Vector3 | null, 
 /**

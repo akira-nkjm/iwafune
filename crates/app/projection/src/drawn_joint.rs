@@ -15,7 +15,7 @@ pub struct DrawnJoint {
     pub axis: Vec3,
     /// 可動範囲 [rad]（無ければ制限なし）
     pub range: Option<[f64; 2]>,
-    /// `fixed` の角度 [rad]（`sun_tracking` は `None`）
+    /// `fixed` の角度 [rad]（追尾の則は `None`）
     pub fixed_angle: Option<f64>,
 }
 
@@ -28,7 +28,7 @@ pub fn drawn_joint(ctx: &Context<'_>, id: &str) -> Option<DrawnJoint> {
         SolarJointLaw::Fixed { angle } => {
             Some(fixed_angle_allowed(angle, range).then(|| angle.value())?)
         }
-        SolarJointLaw::SunTracking { .. } => None,
+        SolarJointLaw::SunTracking { .. } | SolarJointLaw::StationTracking { .. } => None,
     };
     Some(DrawnJoint {
         pivot,

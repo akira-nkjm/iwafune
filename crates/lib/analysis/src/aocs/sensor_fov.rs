@@ -223,7 +223,7 @@ impl Analysis for SensorFov {
             channels: Vec::new(),
             shadows: timeline::caster_windows(input.timeline.orbit(), &samples),
         };
-        let poses = motion.over(t.iter().copied().zip(geometry.iter().map(|g| g.sun_body)));
+        let poses = motion.over(t.iter().copied().zip(geometry.iter().map(|g| g.targets)));
         let mut sensors = Vec::new();
         for (i, s) in input.sensors.iter().enumerate() {
             let written = s.boresight.normalized().unwrap_or(Vec3::Z);

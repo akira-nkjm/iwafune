@@ -11,11 +11,11 @@ export type JointOverrideView = {
  */
 site: JointOverrideSite, 
 /**
- * 則（`sun_tracking` か `fixed`）
+ * 則（`sun_tracking`・`station_tracking`・`fixed`）
  */
 law: JointLaw, 
 /**
- * 太陽に向ける部品座標の方向（`sun_tracking`）
+ * 太陽か地上局に向ける部品座標の方向（追尾の則）
  */
 track?: string, 
 /**

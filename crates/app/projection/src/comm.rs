@@ -50,7 +50,7 @@ fn ground_band(station: &str, band: &str) -> SettingPath {
 pub fn link_budget(ctx: &Context<'_>) -> Result<LinkBudgetInput, MissingInputs> {
     let mut m = MissingInputs::new();
     let s = settings(ctx, &mut m);
-    let stations = ctx.stations(s.map(|s| s.stations.as_slice()).unwrap_or(&[]), &mut m);
+    let stations = ctx.comm_stations(&mut m);
     let orbit = ctx.trajectory(&mut m);
     // 高度は（要素の軌道の）長半径 − 中心天体の半径。1 回限りの軌道（巡航）も、中身の二体の軌道の長半径から。
     // 状態ベクトルの軌道には無い（地球以外を回る軌道の距離は高度を使わない）
@@ -333,11 +333,7 @@ fn ground_link<'a>(
 /// `comm.visibility`: 1 日分。
 pub fn visibility(ctx: &Context<'_>) -> Result<VisibilityInput, MissingInputs> {
     let mut m = MissingInputs::new();
-    let ids = ctx
-        .comm_settings()
-        .map(|s| s.stations.clone())
-        .unwrap_or_default();
-    let stations = ctx.stations(&ids, &mut m);
+    let stations = ctx.comm_stations(&mut m);
     let sampling = timeline::day_sampling(ctx, &mut m);
     m.finish(|| {
         Some(VisibilityInput {
