@@ -50,19 +50,33 @@ impl EclipseSeasonInput {
         }
     }
 
-    /// 季節の途中の時刻 `at` にいる軌道を、その `before_s` 秒前（軌道がその後に変わって今の軌道になったときは、変わった時刻）を元期に
+    /// 季節の途中の時刻 `at` にいる軌道を、その `before_s` 秒前（その軌道の 1 周より短ければ 1 周前。軌道がその後に変わって今の軌道になったときは、変わった時刻）を元期に
     /// 付け替えたものと、元期から `at` までの時間 [s]。軌道の上の位置は季節の走査と同じ。
     pub fn orbit_before(
         &self,
         at: Epoch,
         before_s: f64,
     ) -> Result<(OrbitSpec, f64), AnalysisError> {
-        let history = self.history()?;
-        let (seg, since) = history.locate(at.seconds_since(self.orbit.epoch))?;
-        // 区間の軌道は元期から先だけで決まる（数値伝播は前へ戻れない）
-        let lead = before_s.min(since).max(0.0);
-        Ok((seg.orbit.continued_at(at.plus_seconds(-lead))?, lead))
+        orbit_before(
+            &self.history()?,
+            at,
+            at.seconds_since(self.orbit.epoch),
+            before_s,
+        )
     }
+}
+
+/// [`EclipseSeasonInput::orbit_before`] の、軌道の推移を受ける形（`t` は季節の元期から `at` までの時間 [s]）。
+fn orbit_before(
+    history: &OrbitHistory,
+    at: Epoch,
+    t: f64,
+    before_s: f64,
+) -> Result<(OrbitSpec, f64), AnalysisError> {
+    let (seg, since) = history.locate(t)?;
+    // 区間の軌道は元期から先だけで決まる（数値伝播は前へ戻れない）
+    let lead = before_s.max(seg.orbit.period_s()).min(since).max(0.0);
+    Ok((seg.orbit.continued_at(at.plus_seconds(-lead))?, lead))
 }
 
 /// 日付付きのサンプル（半影は本影を含まない部分の時間）。

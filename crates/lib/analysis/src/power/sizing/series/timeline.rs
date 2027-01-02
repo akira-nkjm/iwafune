@@ -109,18 +109,14 @@ fn candidate_timeline(
             None,
         ));
     };
-    let settling = timeline
-        .sampling
-        .span
-        .value()
-        .max(input.season.orbit.period_s());
-    let (orbit, lead) = input.season.orbit_before(event.start, settling)?;
+    let configured = timeline.sampling.span.value();
+    let (orbit, lead) = input.season.orbit_before(event.start, configured)?;
     let period = orbit.period_s();
     let mut t = timeline.clone();
     t.sampling.orbit = orbit.into();
     t.sampling.beta = None;
     let recovered = lead + event.duration.value() + period;
-    let span = recovered.max(timeline.sampling.span.value());
+    let span = recovered.max(configured);
     t.sampling.span = Qty::from_raw((span / period).ceil() * period);
     Ok((t, Some(lead - period..recovered)))
 }

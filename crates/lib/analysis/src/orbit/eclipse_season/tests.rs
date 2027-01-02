@@ -496,6 +496,30 @@ fn a_raised_orbit_finds_the_shadow_only_it_reaches() {
     assert!(half.start.seconds_since(middle).abs() < 1e-3);
 }
 
+/// 軌道を上げたあとの時刻では、さかのぼる時間の下限は上げたあとの軌道の 1 周（初めの軌道の 1 周ではない）。
+/// 上げてから 1 周たっていなければ、上げた時刻まで。
+#[test]
+fn a_raised_orbit_is_followed_back_over_its_own_period() {
+    let low = orbit();
+    let mut high = low.clone();
+    high.elements.semi_major_axis = Qty::from_raw(42_164e3);
+    let raised = 86_400.0;
+    let history = history_of(
+        &low,
+        &high.rebased_at(low.epoch.plus_seconds(raised)).unwrap(),
+    );
+    let lead_at = |t: f64, before_s: f64| {
+        let (o, lead) = orbit_before(&history, low.epoch.plus_seconds(t), t, before_s).unwrap();
+        assert_eq!(o.elements.semi_major_axis, high.elements.semi_major_axis);
+        lead
+    };
+    let period = high.period_s();
+    let late = raised + 5.0 * period;
+    assert!((lead_at(late, 2.0 * low.period_s()) - period).abs() < 1e-3);
+    assert!((lead_at(late, 3.0 * period) - 3.0 * period).abs() < 1e-3);
+    assert!((lead_at(raised + 600.0, 0.0) - 600.0).abs() < 1e-3);
+}
+
 /// 蝕の途中で区間が変わっても、軌道が同じなら蝕は 1 つのまま（境界で分かれない）。
 #[test]
 fn an_eclipse_across_a_segment_boundary_stays_whole() {
