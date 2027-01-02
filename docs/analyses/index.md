@@ -70,7 +70,7 @@ Attitude and orbit control system (AOCS) and command and data handling (CDH) are
 | [Communications](comm.md) | `comm.link_budget` | S | Link performance and margin at each link’s data rate |
 | | `comm.visibility` | T | Ground-station passes |
 | | `comm.data_throughput` | T | Downlink closure, capacity and peak backlog against the storage requirement |
-| [Orbit](orbit.md) | `orbit.decay` | T | Drag decay and station keeping |
+| [Orbit](orbit.md) | `orbit.decay` | T | Drag decay and station keeping, with the drag area averaged over the joint angles |
 | | `orbit.eclipse_season` | T | Beta-angle and eclipse seasons |
 | | `orbit.geometry` | T | Mission geometry |
 | [Power](power.md) | `power.mode_load` | S | Operating-mode loads |

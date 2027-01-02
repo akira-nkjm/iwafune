@@ -3,6 +3,7 @@ import type { DecayWeatherSchedule } from "./DecayWeatherSchedule";
 import type { InterferenceBox } from "./InterferenceBox";
 import type { OrbitSpec } from "./OrbitSpec";
 import type { PropulsionInput } from "./PropulsionInput";
+import type { SweptJoint } from "./SweptJoint";
 import type { UnplannedPropulsion } from "./UnplannedPropulsion";
 
 /**
@@ -25,6 +26,10 @@ drag_area: number | null,
  * 寸法を持つ部品の箱（機体座標系。`drag_area` が無いときに使う。報告 `structure.external_geometry` と同じ幾何）
  */
 body_boxes: Array<InterferenceBox>, 
+/**
+ * `body_boxes` を動かす関節。面積は `fixed` なら書かれた角度、動く関節なら可動範囲の角度での平均（関節が無ければ省く）
+ */
+joints?: Array<SweptJoint>, 
 /**
  * 抗力係数 Cd（無ければ [`DEFAULT_DRAG_COEFFICIENT`]）
  */

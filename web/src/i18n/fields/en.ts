@@ -550,6 +550,7 @@ const labels: Record<string, string> = {
   apogee_altitude: "Apogee altitude",
   applied: "Applied",
   area_source: "Area source",
+  drag_area_joint_range: "Drag area over the joint angles (min, max)",
   area_to_mass: "Area-to-mass ratio",
   arg_perigee: "Argument of perigee",
   arrival_soi_radius: "Arrival sphere-of-influence radius",

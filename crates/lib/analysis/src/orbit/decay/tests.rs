@@ -5,6 +5,7 @@ use crate::propulsion::{
     TransferMethod,
 };
 use crate::spec::Verdict;
+use crate::structure::external_geometry::ExternalGeometry;
 use sat_astro::atmosphere::{AtmosphereModel, density_exponential_kg_m3};
 use sat_astro::constants::{MU_EARTH, OMEGA_EARTH, R_EARTH};
 use sat_astro::math::Vec3;
@@ -43,6 +44,7 @@ pub(super) fn cubesat_3u(altitude_m: f64) -> OrbitDecayInput {
         mass: Qty::from_raw(4.0),
         drag_area: None,
         body_boxes: vec![box_at("BUS", [0.0; 3], [0.1, 0.1, 0.34])],
+        joints: Vec::new(),
         drag_coefficient: None,
         mission_duration: None,
         span: None,

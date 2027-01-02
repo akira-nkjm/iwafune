@@ -18,6 +18,10 @@ drag_area: number,
  */
 area_source: DragAreaSource, 
 /**
+ * 関節の可動範囲の角度での、面積の最小と最大（面積を部品の箱から出し、動く関節があるときだけ）
+ */
+drag_area_joint_range?: [number, number], 
+/**
  * 積分の期間の上限
  */
 span: number, 

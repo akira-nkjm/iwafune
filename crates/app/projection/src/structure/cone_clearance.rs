@@ -5,13 +5,13 @@
 //! 軸や半頂角が書かれていない担い手は、不足入力にせず、そのまま解析へ渡して理由つきで一覧に残す。
 
 use super::acknowledged::acknowledgements;
-use super::joints::swept_joints;
 use super::part_cones::{CARRIERS, part_cones};
 use crate::body_boxes::{boxes, placed};
 use crate::context::Context;
 use crate::missing::MissingInputs;
 use crate::pose::to_body;
 use crate::quantity::setting_opt;
+use crate::swept_joints::swept_joints;
 use fune_model::design::FindingKind;
 use fune_model::design::setting_dims as dims;
 use sat_analysis::structure::cone_clearance::{ConeCarrier, ConeClearanceInput};

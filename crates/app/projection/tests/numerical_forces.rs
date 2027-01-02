@@ -39,7 +39,9 @@ fn decay_values(design: &Design) -> (f64, f64) {
     let json = project_json("orbit.decay", &ctx).expect("decay input");
     let input: OrbitDecayInput = serde_json::from_value(json).expect("typed input");
     let boxes: Vec<InterferenceBox> = input.body_boxes.clone();
-    let (area, _) = drag_area_of(input.drag_area, &boxes).expect("area");
+    let area = drag_area_of(input.drag_area, &boxes, &input.joints)
+        .expect("area")
+        .area;
     (
         area.value() / input.mass.value(),
         input.drag_coefficient.unwrap_or(DEFAULT_DRAG_COEFFICIENT),
@@ -190,4 +192,35 @@ fn without_the_setting_nothing_is_built() {
     ctx.case_trajectory(&mut MissingInputs::new())
         .expect("orbit");
     assert_eq!(log.report(), None);
+}
+
+/// 抗力の面積は関節の角度に従い、`orbit.decay` と数値伝播が同じ面積を使う。パドルを 90° に固定すると追尾の平均と違う面積になり、
+/// 角度を読めない関節は、書かれた姿勢の面積で数えず、抗力を外す（`orbit.decay` は不足入力）。
+#[test]
+fn the_drag_area_follows_the_joints() {
+    use fune_model::design::JointLaw;
+    let tracked = numerical_demo();
+    let mut fixed = tracked.clone();
+    let set = |d: &mut Design, unit: &str| {
+        let joint = d.parts.get_mut("SAP_PY").unwrap().joint.as_mut().unwrap();
+        joint.law = JointLaw::Fixed;
+        joint.angle = Some(Quantity {
+            value: 90.0,
+            unit: unit.to_owned(),
+            from: None,
+        });
+    };
+    set(&mut fixed, "deg");
+    let area = |d: &Design| recorded(d).0.drag.expect("drag").area_to_mass;
+    assert_eq!(area(&fixed), decay_values(&fixed).0);
+    assert!((area(&fixed) / area(&tracked) - 1.0).abs() > 1e-4);
+
+    let mut unreadable = tracked.clone();
+    set(&mut unreadable, "m");
+    let (forces, left_out) = recorded(&unreadable);
+    assert!(forces.drag.is_none());
+    assert_eq!(left_out[0].reason, LeftOutReason::NoDragArea);
+    let resolved: Resolved = fune_model::resolve(&unreadable);
+    let ctx = Context::new(&unreadable, &resolved, Some("eclipse_worst")).expect("case");
+    assert!(project_json("orbit.decay", &ctx).is_err());
 }
