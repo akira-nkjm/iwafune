@@ -53,6 +53,7 @@ pub mod part;
 pub mod phase;
 pub mod power_sequences;
 pub mod project;
+pub mod provenance;
 pub mod record_field;
 pub mod refs;
 pub mod requirement;

@@ -174,6 +174,8 @@ pub struct NetSetText {
     pub source: Option<String>,
     /// レール電圧（`"5 V"`）
     pub rail: Option<String>,
+    /// 電圧が安定化されているか（`true` / `false`）
+    pub regulated: Option<String>,
     /// 電流制限（`"2 A"`）
     pub limit: Option<String>,
     pub protocol: Option<String>,
@@ -181,13 +183,15 @@ pub struct NetSetText {
     pub bitrate: Option<String>,
     /// バスのマスターのポート（`OBC.CAN1`）
     pub master: Option<String>,
+    /// 補足（設計書の電源のチャンネルの表に出る）
+    pub note: Option<String>,
 }
 
 /// `fune net unset <ID> <フィールド>` の引数。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 pub struct NetUnsetText {
     pub net: String,
-    /// `label`・`source`・`rail`・`limit`・`protocol`・`bitrate`・`master`（`fune_model::design::NetFieldName::NAMES`。`kind` は消せない）
+    /// `label`・`source`・`rail`・`regulated`・`limit`・`protocol`・`bitrate`・`master`・`note`（`fune_model::design::NetFieldName::NAMES`。`kind` は消せない）
     pub field: String,
 }
 
@@ -249,9 +253,11 @@ pub struct JointText {
     pub angle: Option<String>,
     /// 動ける範囲（`"-180 .. 180 deg"`。属性の範囲の値と同じ書き方）。省略は制限なし
     pub range: Option<String>,
-    /// 則だけをこの形態で上書きする（`--configuration`。`axis`・`range`・`mode` とは同時に書けない）
+    /// 駆動の角速度の上限（`"1 deg/s"`）。省略は制限なし（いつも追い付く）
+    pub max_rate: Option<String>,
+    /// 則だけをこの形態で上書きする（`--configuration`。`axis`・`range`・`max_rate`・`mode` とは同時に書けない）
     pub configuration: Option<String>,
-    /// 則だけをこのモードで上書きする（`--mode`。`axis`・`range`・`configuration` とは同時に書けない）
+    /// 則だけをこのモードで上書きする（`--mode`。`axis`・`range`・`max_rate`・`configuration` とは同時に書けない）
     pub mode: Option<String>,
     /// 関節を外す（`--rm`。則の欄は書けない）。`configuration` か `mode` があれば、その上書きだけを消す
     pub remove: bool,

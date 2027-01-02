@@ -159,6 +159,7 @@ fn behind_body() -> SolarArray {
         axis: Vec3::Y,
         law: SolarJointLaw::SunTracking { track: Vec3::X },
         range: None,
+        max_rate: None,
         panels: vec!["P".to_owned()],
         motion: Some(SolarJointMotion {
             pivot: Vec3::ZERO,
@@ -214,6 +215,7 @@ fn caster(angle: f64) -> SolarArray {
             angle: Qty::from_raw(angle),
         },
         range: None,
+        max_rate: None,
         panels: vec![],
         motion: Some(SolarJointMotion {
             pivot: Vec3::new(0.0, 0.0, 2.0),
@@ -248,7 +250,7 @@ fn nearest_shadow_pose_respects_the_projected_edge_bound() {
         let angle = deg.to_radians();
         // 追う向きを使って角度を設定し、同じ真上の日射で影の幾何だけを比べます。
         let aim = Vec3::new(angle.sin(), 0.0, angle.cos());
-        approx.advance_joints(&mut state, aim);
+        approx.advance_joints(&mut state, 0.0, aim);
         let pose = cache.at(&state);
         let exact = power(&caster(angle), Vec3::Z) / 408.3;
         let error = (pose.lit(0, Vec3::Z) - exact).abs();

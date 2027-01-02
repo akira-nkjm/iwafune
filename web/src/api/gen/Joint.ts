@@ -23,4 +23,8 @@ angle?: Quantity | null,
 /**
  * 動ける範囲（`min` ≤ 角度 ≤ `max`。属性の範囲の値と同じ形で、単位は角度。省略は制限なし）
  */
-range?: RangeValue | null, };
+range?: RangeValue | null, 
+/**
+ * 駆動の角速度の上限（正。角速度の単位。省略は制限なしで、いつも則の角度に追い付く）
+ */
+max_rate?: Quantity | null, };

@@ -1,5 +1,5 @@
 //! 部品の関節（`[joint]`）の検査。軸と向ける方向は零でない無次元の方向、太陽追尾は `track` が要り軸と平行でない、
-//! 角度と範囲は角度の単位で `min < max`、一定の角度は範囲の中。関節を持つ部品には情報 `joint.scope` を 1 つ出す
+//! 角度と範囲は角度の単位で `min < max`、一定の角度は範囲の中、角速度の上限は角速度の単位で正。関節を持つ部品には情報 `joint.scope` を 1 つ出す
 //! （電源の入射と影と熱の外部入熱は角度を、質量特性は可動範囲を使い、姿勢の解析は可動範囲の最悪値を使い、書かれた姿勢を使う解析を知らせます）。
 
 use super::Ctx;
@@ -120,6 +120,9 @@ fn check_joint(ctx: &mut Ctx, part: &Part, joint: &Joint) {
     };
     let axis = direction(ctx, &at, "axis", &joint.axis);
     let range = joint.range.as_ref().and_then(|r| check_range(ctx, &at, r));
+    if let Some(rate) = &joint.max_rate {
+        check_max_rate(ctx, &at, rate);
+    }
     check_law(ctx, &at, joint, axis, range);
     ctx.info(
         "joint.scope",
@@ -301,6 +304,28 @@ fn check_range(ctx: &mut Ctx, at: &At, range: &crate::value::RangeValue) -> Opti
         return None;
     }
     Some(si)
+}
+
+/// 駆動の角速度の上限: 角速度の単位、正の有限の値。
+fn check_max_rate(ctx: &mut Ctx, at: &At, rate: &crate::value::Quantity) {
+    let (code, message) = match expect_dimension(&rate.unit, "AngularVelocity") {
+        Err(e) => (unit_code(&e), e.to_string()),
+        Ok(u) if !(u.to_si(rate.value).is_finite() && u.to_si(rate.value) > 0.0) => (
+            "joint.max_rate",
+            format!(
+                "The joint max_rate must be a positive number ({} {}). Leave it out for a joint that always keeps up",
+                rate.value, rate.unit
+            ),
+        ),
+        Ok(_) => return,
+    };
+    ctx.error(
+        code,
+        &at.entity,
+        &at.key("max_rate"),
+        Some(at.target.clone()),
+        message,
+    );
 }
 
 /// 一定の角度: 角度の単位、有限、範囲の中。

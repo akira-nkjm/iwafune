@@ -2,14 +2,14 @@
 
 use crate::context::{Context, JointInEffect};
 use crate::missing::MissingInputs;
-use fune_model::resolve::{JointSi, JointTravel, PoseSi, Resolved};
+use fune_model::resolve::{JointRateLimit, JointSi, JointTravel, PoseSi, Resolved};
 use fune_model::{Target, design::JointLaw};
 use sat_analysis::joint::{
     JointLaws, SolarJointLaw, SolarJointRange, ThermalJoint, fixed_angle_allowed,
 };
 use sat_astro::math::joint::RigidMotion;
 use sat_astro::math::{Quat, Vec3};
-use sat_units::typed::{Angle, Qty};
+use sat_units::typed::{Angle, AngularVelocity, Qty};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 部品の機体座標での原点の位置 [m] と姿勢（部品 → 機体）。部品が無ければ None。取付の根は自分の `[pose]`
@@ -204,6 +204,28 @@ pub(crate) fn joint_range(
     }
 }
 
+/// 関節の駆動の角速度の上限（書かれていなければ `Some(None)`）。書かれているのに読めなければ、制限なしとみなさず、関節を持つ部品を
+/// 名指しして不足入力に記録する（`None`）。時刻の順に角度を進める解析（電源・熱・センサの視野）だけが使う。
+pub(crate) fn joint_max_rate(
+    ctx: &Context<'_>,
+    part: &str,
+    m: &mut MissingInputs,
+) -> Option<Option<Qty<AngularVelocity>>> {
+    match ctx.joint(part)?.joint.max_rate {
+        JointRateLimit::Unlimited => Some(None),
+        JointRateLimit::Limit(rate) => Some(Some(Qty::from_raw(rate))),
+        JointRateLimit::Unreadable => {
+            m.push(
+                Target::Part {
+                    id: part.to_owned(),
+                },
+                "The joint `max_rate` cannot be read as a positive angular velocity (see `fune check`)",
+            );
+            None
+        }
+    }
+}
+
 /// モード `mode` で有効な則が、入力の関節 `joints`（ID と則）の則と違う関節と、その則。同じ関節は入れない
 /// （上書きの無い設計の入力を変えない）。複数のモードを 1 つの入力で扱う解析（電力収支・日照時の発電・サイジング・熱の定常）が使う。
 pub(crate) fn joint_laws_in<'j>(
@@ -243,6 +265,7 @@ pub(crate) fn joints_of(
     moved
         .into_iter()
         .filter_map(|(id, (parent, parts))| {
+            let max_rate = joint_max_rate(ctx, id, m);
             let (pivot, axis, law, range) = joint_motion(ctx, id, m)?;
             Some(ThermalJoint {
                 id: id.to_owned(),
@@ -251,6 +274,7 @@ pub(crate) fn joints_of(
                 axis,
                 law,
                 range,
+                max_rate: max_rate?,
                 parts,
             })
         })

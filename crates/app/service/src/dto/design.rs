@@ -307,10 +307,14 @@ pub struct NetView {
     /// 供給元のポート（part = PCDU、port = OUT3）
     pub source: Option<fune_model::path::PortRef>,
     pub rail: Option<QuantityView>,
+    /// 設計に書かれた安定化の有無（無ければ null。分類は `power_class`）
+    pub regulated: Option<bool>,
     pub limit: Option<QuantityView>,
     pub protocol: Option<String>,
     pub bitrate: Option<QuantityView>,
     pub master: Option<fune_model::path::PortRef>,
+    /// 補足
+    pub note: Option<String>,
     /// このネットに属するポート（part = RW_X、port = PWR）。部品側の ports から集めたもの
     pub members: Vec<fune_model::path::PortRef>,
     /// フィールド名（`NetFieldName::NAMES`）→ 対象のパス（`"nets.P12V.rail"`。診断の `DiagnosticView.path` と同じ
