@@ -159,7 +159,7 @@ function Space({
         layers={layers}
         extent={extent}
         fit={fit}
-        fitKey={fitKey(fit, current, enabled)}
+        fitKey={fitKey(fit, current, enabled, view.phases)}
         tools={tools}
         sun={current === null ? null : sunAt(view, frame, current, t)}
         satellite={current === null ? null : satelliteAt(view, current, t, radius)}

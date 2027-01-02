@@ -91,7 +91,7 @@ export function HeliocentricDrawing({
     sight,
     current,
     fit,
-    fitKey: fitKey(fit, current, enabled),
+    fitKey: fitKey(fit, current, enabled, view.phases),
     tools,
   };
   return dim === "plane" ? (
