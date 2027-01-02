@@ -10,11 +10,11 @@ export type SizingCandidate = {
  */
 kinds: Array<SeasonCandidateKind>, epoch: string, beta: number, 
 /**
- * その日の蝕の長さ（親の天体の影の日は連続した蝕の長さ）
+ * その日の蝕の長さ（ほかの天体の影の日は連続した蝕の長さ）
  */
 eclipse_length: number, 
 /**
- * 時系列に使った期間（親の天体の影の日は蝕の前後を含む）
+ * 時系列に使った期間（ほかの天体の影の日は蝕の前後を含む）
  */
 span: number, 
 /**

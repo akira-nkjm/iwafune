@@ -7,9 +7,9 @@ import type { ParentEclipse } from "./ParentEclipse";
  */
 export type ParentShadowSearch = { 
 /**
- * 影を落とす親の天体
+ * 探した影を落とす天体（月の周回なら地球、地球の周回なら月。途中で回る天体が変われば、その順に並ぶ）
  */
-body: CentralBody, 
+bodies: Array<CentralBody>, 
 /**
  * 候補を探した走査の刻み
  */

@@ -54,7 +54,7 @@ struct Caster<'a> {
 }
 
 /// 軌道の影を作る天体: 中心天体（太陽を回る軌道は除く）、あれば中心天体のほかに日陰を作る天体
-/// （月の周回の地球、回転座標系の軌跡の主天体）。**影を作る天体の選び方と位置はここだけ**（時系列の蝕の境界と [`eclipse_intervals`] が使う）。
+/// （月の周回の地球、地球の周回の月、回転座標系の軌跡の主天体）。**影を作る天体の選び方と位置はここだけ**（時系列の蝕の境界と [`eclipse_intervals`] が使う）。
 fn casters<'a>(orbit: &'a Trajectory, track: &'a OrbitTrack) -> Vec<Caster<'a>> {
     let central = orbit.central();
     let mut out = Vec::new();

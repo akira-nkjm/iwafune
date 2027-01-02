@@ -13,6 +13,7 @@
 use crate::spec::quantity_text;
 use sat_units::typed::{Qty, Time};
 use serde::{Deserialize, Serialize};
+use std::ops::Range;
 
 /// モードを使う時間帯。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -152,8 +153,14 @@ pub(super) fn anchor_name(from: EclipseEvent) -> &'static str {
 
 /// ずらす開始のサンプル（1 周分）。窓全体が解析期間に収まるものに限り、ほかに候補があれば最初のサンプルは使わない。
 /// 解析期間の終わりから「周期 + 最長継続時間 + 周期」前から始まる 1 周（前は基本のモードで定常に近づき、後ろは 1 周の回復を見る）。
-/// 解析期間が足りなければ期間の始めから。
-pub(super) fn start_samples(t: &[f64], period_s: f64, duration: f64) -> Vec<usize> {
+/// 解析期間が足りなければ期間の始めから。`search` があれば、窓がその時間帯に重なる開始も加える
+/// （蝕が期間の終わりの近くに無い時系列で、蝕に重なる開始を探すため）。
+pub(super) fn start_samples(
+    t: &[f64],
+    period_s: f64,
+    duration: f64,
+    search: Option<&Range<f64>>,
+) -> Vec<usize> {
     let (Some(&t0), Some(&end)) = (t.first(), t.last()) else {
         return Vec::new();
     };
@@ -165,7 +172,10 @@ pub(super) fn start_samples(t: &[f64], period_s: f64, duration: f64) -> Vec<usiz
     };
     let tol = 1e-9 * period_s.abs().max(1.0);
     let mut starts: Vec<_> = (1..t.len())
-        .filter(|&k| t[k] >= from - tol && (!valid || t[k] < from + period_s - tol))
+        .filter(|&k| {
+            let last_orbit = t[k] >= from - tol && (!valid || t[k] < from + period_s - tol);
+            last_orbit || search.is_some_and(|s| t[k] + duration > s.start && t[k] < s.end)
+        })
         .take_while(|&k| t[k] + duration <= end + tol)
         .collect();
     if starts.is_empty() && t0 >= from - tol && t0 + duration <= end + tol {
@@ -190,15 +200,14 @@ fn window_fits(t: &[f64], lit: &[bool], when: TimeWindow, k: usize, duration: f6
         .all(|j| lit[j] == want)
 }
 
-/// 最長継続時間の評価でずらす開始を、モードの時刻の指定に従って選ぶ。
+/// 最長継続時間の評価でずらす開始を、候補 `all`（[`start_samples`]）からモードの時刻の指定に従って選ぶ。
 pub(super) fn select_starts(
     t: &[f64],
     lit: &[bool],
-    period_s: f64,
+    all: Vec<usize>,
     duration: f64,
     timing: &ModeTiming,
 ) -> Selection {
-    let all = start_samples(t, period_s, duration);
     if all.is_empty() {
         return Selection {
             starts: all,

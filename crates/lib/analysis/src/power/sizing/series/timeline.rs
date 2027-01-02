@@ -11,15 +11,17 @@ use crate::spec::AnalysisError;
 use sat_astro::time::Epoch;
 use sat_astro::timeline::TimelineSpec;
 use sat_units::typed::{Angle, Qty};
+use std::ops::Range;
 
 /// 時系列の逆算に渡す電力収支の入力。電池は満充電から始め、空にならない大きさにする
 /// （容量は増分から閉じた形で求め、最長継続時間の最悪の開始は満充電からの下がり幅で選ぶため）。
+/// 2 つ目は、最長継続時間の窓を重ねて調べる時間帯（[`candidate_timeline`]）。
 pub(super) fn balance_input(
     input: &SizingInput,
     basis: &SeriesBasis,
     candidate: &SeasonCandidate,
-) -> Result<EnergyBalanceInput, AnalysisError> {
-    let timeline = candidate_timeline(&input.timeline, candidate);
+) -> Result<(EnergyBalanceInput, Option<Range<f64>>), AnalysisError> {
+    let (timeline, search) = candidate_timeline(input, candidate)?;
     let peak_load = basis
         .mode_loads
         .modes
@@ -47,7 +49,7 @@ pub(super) fn balance_input(
             timing: input.mode_timings.get(&l.id).copied().unwrap_or_default(),
         })
         .collect();
-    Ok(EnergyBalanceInput {
+    let balance = EnergyBalanceInput {
         timeline,
         array: input.array.clone(),
         life: Some(SolarLife::Eol),
@@ -69,7 +71,8 @@ pub(super) fn balance_input(
             .or_else(|| input.sequence.first().map(|s| s.mode.clone())),
         mode_attitudes: input.mode_laws.clone(),
         mode_joint_laws: input.mode_joint_laws.clone(),
-    })
+    };
+    Ok((balance, search))
 }
 
 /// 時系列の日付と β を最長蝕のサンプルに替える（姿勢則・期間・刻みはそのまま）。
@@ -89,16 +92,31 @@ fn season_timeline(timeline: &TimelineSpec, epoch: Epoch, beta: Qty<Angle>) -> T
 }
 
 /// 候補日の時系列。サンプル日の候補は日付と β を替えるだけ（期間は入力のまま）。
-/// 親の天体の影を含む蝕の候補は、蝕の 1 周前から始め、蝕の長さと蝕のあとの 1 周を含む整数周回の期間にする
-/// （入力の期間のほうが長ければそちら）。始めの 1 周で電池が満充電から始まり、蝕のあとの 1 周で蝕の終わりが
-/// 時系列に収まる（蝕の中の最深の放電は、満充電からの下がり幅で決まる）。
-fn candidate_timeline(timeline: &TimelineSpec, candidate: &SeasonCandidate) -> TimelineSpec {
+/// 中心天体のほかの天体の影を含む蝕の候補は、蝕の前に入力の期間（1 周より短ければ 1 周）を置き、蝕と蝕のあとの 1 周を足した整数周回の期間にする。
+/// 蝕の始めにいる軌道がその間に始まったときは（季節の元期か、マヌーバの終わり）、そこから始める（期間は入力より短くしない）。
+/// 蝕の前の周回で電池の残量が初期 SOC から落ち着くので、時系列の始めの過渡が蝕の放電に重ならない（サンプル日の候補の最後の 1 周と同じ扱い）。
+/// 軌道は季節の軌道をその時刻まで進めたもの
+/// （β を当てると軌道の上の位置が変わり、地球の近くで幅が数千 km しかない月の影には入らなくなるため）。
+/// 2 つ目は、蝕とその前後の 1 周の時間帯 [s]（この候補だけ）。最長継続時間の窓がここに重なる開始も調べる。
+fn candidate_timeline(
+    input: &SizingInput,
+    candidate: &SeasonCandidate,
+) -> Result<(TimelineSpec, Option<Range<f64>>), AnalysisError> {
+    let timeline = &input.timeline;
     let Some(event) = &candidate.parent else {
-        return season_timeline(timeline, candidate.epoch, candidate.beta);
+        return Ok((
+            season_timeline(timeline, candidate.epoch, candidate.beta),
+            None,
+        ));
     };
-    let period = timeline.orbit().cycle().length_s();
-    let mut t = season_timeline(timeline, event.start.plus_seconds(-period), candidate.beta);
-    let orbits = ((event.duration.value() + 2.0 * period) / period).ceil();
-    t.sampling.span = Qty::from_raw(t.sampling.span.value().max(orbits * period));
-    t
+    let configured = timeline.sampling.span.value();
+    let (orbit, lead) = input.season.orbit_before(event.start, configured)?;
+    let period = orbit.period_s();
+    let mut t = timeline.clone();
+    t.sampling.orbit = orbit.into();
+    t.sampling.beta = None;
+    let recovered = lead + event.duration.value() + period;
+    let span = recovered.max(configured);
+    t.sampling.span = Qty::from_raw((span / period).ceil() * period);
+    Ok((t, Some(lead - period..recovered)))
 }

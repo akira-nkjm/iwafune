@@ -1,5 +1,5 @@
 //! β と蝕の季節変動。各サンプル日の1周では太陽位置を固定し、中心天体（地球・月・惑星。半径は `CentralBody::radius_m`）の
-//! 円錐影を集計する（その表の蝕は中心天体の影だけ）。中心天体の親の天体（月周回の地球）の影による蝕（月食）は、
+//! 円錐影を集計する（その表の蝕は中心天体の影だけ）。もう 1 つの天体（月周回なら地球、地球周回なら月）の影による蝕は、
 //! 幾何で候補の期間を絞って別に探し、`parent_shadow` に連続した区間で出す。
 //! 数値伝播のマヌーバがあれば、サンプル日の軌道はマヌーバの順の軌道の推移（`propulsion::orbit_history`）から引く。
 
@@ -41,6 +41,44 @@ pub struct EclipseSeasonInput {
     pub maneuvers: Option<PropulsionInput>,
 }
 
+impl EclipseSeasonInput {
+    /// 軌道の推移（マヌーバが無ければ入力の軌道だけ）。
+    fn history(&self) -> Result<OrbitHistory, AnalysisError> {
+        match &self.maneuvers {
+            Some(p) => orbit_history(p),
+            None => Ok(OrbitHistory::constant(self.orbit.clone())),
+        }
+    }
+
+    /// 季節の途中の時刻 `at` にいる軌道を、その `before_s` 秒前（その軌道の 1 周より短ければ 1 周前。軌道がその後に変わって今の軌道になったときは、変わった時刻）を元期に
+    /// 付け替えたものと、元期から `at` までの時間 [s]。軌道の上の位置は季節の走査と同じ。
+    pub fn orbit_before(
+        &self,
+        at: Epoch,
+        before_s: f64,
+    ) -> Result<(OrbitSpec, f64), AnalysisError> {
+        orbit_before(
+            &self.history()?,
+            at,
+            at.seconds_since(self.orbit.epoch),
+            before_s,
+        )
+    }
+}
+
+/// [`EclipseSeasonInput::orbit_before`] の、軌道の推移を受ける形（`t` は季節の元期から `at` までの時間 [s]）。
+fn orbit_before(
+    history: &OrbitHistory,
+    at: Epoch,
+    t: f64,
+    before_s: f64,
+) -> Result<(OrbitSpec, f64), AnalysisError> {
+    let (seg, since) = history.locate(t)?;
+    // 区間の軌道は元期から先だけで決まる（数値伝播は前へ戻れない）
+    let lead = before_s.max(seg.orbit.period_s()).min(since).max(0.0);
+    Ok((seg.orbit.continued_at(at.plus_seconds(-lead))?, lead))
+}
+
 /// 日付付きのサンプル（半影は本影を含まない部分の時間）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -74,7 +112,7 @@ pub struct EclipseSeasonOutput {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub maneuvers: Vec<String>,
     pub series: Series,
-    /// 親の天体（月周回の地球）の影を含む蝕の探索の結果。親の天体が影を落とさない軌道（地球・惑星の周回）では出さない
+    /// もう 1 つの天体（月周回なら地球、地球周回なら月）の影を含む蝕の探索の結果。中心天体しか影を落とさない軌道（地球以外の惑星の周回）では出さない
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_shadow: Option<ParentShadowSearch>,
 }
@@ -105,10 +143,7 @@ impl Analysis for EclipseSeason {
         let step = input.step.map_or(DEFAULT_STEP_S, |q| q.value());
         let times = sample_times(input.duration.value(), step)?;
         // 日ごとの1周を積み上げる。時刻格子・伝播・太陽・影は既存の正本を使う。
-        let history = match &input.maneuvers {
-            Some(p) => orbit_history(p)?,
-            None => OrbitHistory::constant(input.orbit.clone()),
-        };
+        let history = input.history()?;
         let mut used = Vec::new();
         let mut points = Vec::with_capacity(times.len());
         for &t in &times {
@@ -123,7 +158,7 @@ impl Analysis for EclipseSeason {
         let shadow_step = orbit_shadow_step_s(&input.orbit);
         let mut out = summarize(points, times, step, shadow_step)?;
         out.maneuvers = used;
-        out.parent_shadow = parent::search(&history, &input.orbit, input.duration.value())?;
+        out.parent_shadow = parent::search(&history, input.duration.value())?;
         Ok(out)
     }
 }

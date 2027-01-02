@@ -223,7 +223,7 @@ fn lunar_eclipse_umbra_time_is_within_the_hand_calculated_bounds() {
     })
     .unwrap();
     let search = r.parent_shadow.expect("the Moon's parent is the Earth");
-    assert_eq!(search.body, CentralBody::Earth);
+    assert_eq!(search.bodies, [CentralBody::Earth]);
     assert_eq!(search.events.len(), 1);
     let event = search.longest.clone().unwrap();
     assert_eq!(
@@ -312,11 +312,13 @@ fn season_events_agree_with_the_timeline() {
     }
 }
 
-/// 地球の周回は親が太陽なので、親の影の探索は行わず出力にも出ない。
+/// 惑星の周回は中心天体しか影を落とさないので、もう 1 つの天体の影の探索は行わず出力にも出ない。
 #[test]
-fn earth_orbit_has_no_parent_shadow_search() {
+fn planet_orbit_has_no_second_shadow_search() {
+    let mut o = orbit();
+    o.central = CentralBody::Mars;
     let r = EclipseSeason::run(&EclipseSeasonInput {
-        orbit: orbit(),
+        orbit: o,
         duration: Qty::from_raw(10.0 * 86400.0),
         step: None,
         maneuvers: None,
@@ -324,6 +326,65 @@ fn earth_orbit_has_no_parent_shadow_search() {
     .unwrap();
     assert!(r.parent_shadow.is_none());
     assert!(!serde_json::to_string(&r).unwrap().contains("parent_shadow"));
+}
+
+/// 地球の周回では、月の影を含む蝕を探す。2027-08-02 の日食（食の最大 10:07 UT 頃）の日の低軌道で見つけた区間の、
+/// 月の影の中の時間は、同じ期間の時系列（別の経路）で月の影に入っていた時間と一致する。蝕は 1 周より短い。
+#[test]
+fn earth_orbit_finds_the_moon_shadow_of_a_solar_eclipse() {
+    use sat_astro::attitude::AttitudeLaw;
+    use sat_astro::timeline::{TimelineSpec, build, time_mean};
+    let mut o = orbit();
+    o = o
+        .rebased_at(Epoch::parse("2027-08-01T12:00:00Z").unwrap())
+        .unwrap();
+    let span = 2.0 * 86400.0;
+    let input = EclipseSeasonInput {
+        orbit: o.clone(),
+        duration: Qty::from_raw(span),
+        step: None,
+        maneuvers: None,
+    };
+    let search = EclipseSeason::run(&input).unwrap().parent_shadow.unwrap();
+    assert_eq!(search.bodies, [CentralBody::Moon]);
+    assert!(!search.events.is_empty());
+    let greatest = Epoch::parse("2027-08-02T10:07:00Z").unwrap();
+    for e in &search.events {
+        // 月の影が地球の近くにあるのは、食の最大の前後およそ 3 時間
+        assert!(e.start.seconds_since(greatest).abs() < 4.0 * 3600.0);
+        assert!(e.duration.value() < o.period_s());
+        assert!(e.shadowed_by.contains(&CentralBody::Moon));
+        // 本影に入らない区間の時間は 0（-0 と表示しない）
+        assert!(e.parent_umbra.value().is_sign_positive());
+    }
+    let samples = build(&TimelineSpec::new(
+        o.clone(),
+        AttitudeLaw::SunPointing {
+            axis: Vec3::Z,
+            secondary: Vec3::Y,
+            reference: None,
+        },
+        Qty::from_raw(span),
+        Qty::from_raw(10.0),
+    ))
+    .unwrap();
+    let t: Vec<f64> = samples.iter().map(|s| s.t_s).collect();
+    let dark: Vec<f64> = samples
+        .iter()
+        .map(|s| f64::from(u8::from(s.shadow.caster < 1.0)))
+        .collect();
+    let timeline = time_mean(&t, &dark) * span;
+    let season: f64 = search.events.iter().map(|e| e.parent_shadow.value()).sum();
+    // 影の端ごとに刻み（10 s）の半分まで
+    let tol = 10.0 * search.events.len() as f64;
+    assert!((timeline - season).abs() <= tol, "{timeline} vs {season}");
+    // 途中の時刻に付け替えた軌道は、元の軌道のその時刻の状態と同じ
+    let at = search.events[0].start;
+    let (before, lead) = input.orbit_before(at, o.period_s()).unwrap();
+    assert!((lead - o.period_s()).abs() < 1e-6);
+    let moved = before.state_at(lead).unwrap().r_eci;
+    let same = o.state_at(at.seconds_since(o.epoch)).unwrap().r_eci;
+    assert!((moved - same).norm() < 1.0);
 }
 
 /// 候補日: 最長蝕の日が先頭で、β の最大・最小・|β| の最小の日は季節の点から選ばれ、同じ日は 1 つにまとまる。
@@ -356,8 +417,9 @@ fn season_candidates_are_the_extreme_days() {
         assert!(!a.kinds.is_empty());
         assert!(c[i + 1..].iter().all(|b| b.epoch != a.epoch));
     }
-    // 地球の周回には親の天体の影の候補が無い
-    assert!(c.iter().all(|x| x.parent.is_none()));
+    // 月の影を含む最長の蝕は最後の候補で、区間を持つのはこれだけ
+    assert!(c.last().unwrap().is(SeasonCandidateKind::ParentEclipse));
+    assert_eq!(c.iter().filter(|x| x.parent.is_some()).count(), 1);
 }
 
 /// 月周回: 親の天体（地球）の影を含む最長の蝕が最後の候補で、区間をそのまま持つ。
@@ -376,4 +438,125 @@ fn lunar_orbit_has_a_parent_eclipse_candidate() {
     assert_eq!(last.epoch, event.start);
     assert_eq!(last.eclipse, event.duration);
     assert_eq!(last.parent.unwrap().end, event.end);
+}
+
+/// `first` から始め、`second` の元期に `second` へ移る推移。
+fn history_of(first: &OrbitSpec, second: &OrbitSpec) -> OrbitHistory {
+    use crate::propulsion::OrbitSegment;
+    let mut history = OrbitHistory::constant(first.clone());
+    history.segments.push(OrbitSegment {
+        start: Qty::from_raw(second.epoch.seconds_since(first.epoch)),
+        maneuver: Some("TRANSFER".into()),
+        thrusting: false,
+        estimated: false,
+        mass: None,
+        orbit: second.clone(),
+    });
+    history
+}
+
+fn assert_same_event(a: &ParentEclipse, b: &ParentEclipse) {
+    assert!(a.start.seconds_since(b.start).abs() < 1e-3);
+    assert!((a.duration.value() - b.duration.value()).abs() < 1e-3);
+    assert_eq!(a.shadowed_by, b.shadowed_by);
+}
+
+/// 低軌道から静止軌道の高さへ上げる推移では、上げたあとにだけ届く月の影を、初めから高い軌道にいたときと同じに見つける。
+/// 上げる時刻が蝕の数日前でも、探す期間の途中（蝕の 1 時間前）でも、蝕の途中でもよい。
+#[test]
+fn a_raised_orbit_finds_the_shadow_only_it_reaches() {
+    let day = 86400.0;
+    let span = 6.0 * day;
+    let low = orbit()
+        .rebased_at(Epoch::parse("2027-06-01T00:00:00Z").unwrap())
+        .unwrap();
+    let mut high = low.clone();
+    high.elements.semi_major_axis = Qty::from_raw(42_164e3);
+    high.elements.raan = Qty::ZERO;
+    // この新月（2027-06-04）の月の影は、低軌道には届かない
+    let stay = parent::search(&OrbitHistory::constant(low.clone()), span).unwrap();
+    assert_eq!(stay.unwrap().windows, 0);
+    let expected = parent::search(&OrbitHistory::constant(high.clone()), span)
+        .unwrap()
+        .unwrap();
+    assert_eq!(expected.events.len(), 1);
+    let event = &expected.events[0];
+    let raise_at = |at: Epoch| {
+        let history = history_of(&low, &high.rebased_at(at).unwrap());
+        let mut found = parent::search(&history, span).unwrap().unwrap().events;
+        assert_eq!(found.len(), 1);
+        found.remove(0)
+    };
+    assert_same_event(&raise_at(low.epoch.plus_seconds(day)), event);
+    assert_same_event(&raise_at(event.start.plus_seconds(-3600.0)), event);
+    // 蝕の途中で上げると、上げた時刻から始まる
+    let middle = event.start.plus_seconds(event.duration.value() / 2.0);
+    let half = raise_at(middle);
+    assert!(half.end.seconds_since(event.end).abs() < 1e-3);
+    assert!(half.start.seconds_since(middle).abs() < 1e-3);
+}
+
+/// 軌道を上げたあとの時刻では、さかのぼる時間の下限は上げたあとの軌道の 1 周（初めの軌道の 1 周ではない）。
+/// 上げてから 1 周たっていなければ、上げた時刻まで。
+#[test]
+fn a_raised_orbit_is_followed_back_over_its_own_period() {
+    let low = orbit();
+    let mut high = low.clone();
+    high.elements.semi_major_axis = Qty::from_raw(42_164e3);
+    let raised = 86_400.0;
+    let history = history_of(
+        &low,
+        &high.rebased_at(low.epoch.plus_seconds(raised)).unwrap(),
+    );
+    let lead_at = |t: f64, before_s: f64| {
+        let (o, lead) = orbit_before(&history, low.epoch.plus_seconds(t), t, before_s).unwrap();
+        assert_eq!(o.elements.semi_major_axis, high.elements.semi_major_axis);
+        lead
+    };
+    let period = high.period_s();
+    let late = raised + 5.0 * period;
+    assert!((lead_at(late, 2.0 * low.period_s()) - period).abs() < 1e-3);
+    assert!((lead_at(late, 3.0 * period) - 3.0 * period).abs() < 1e-3);
+    assert!((lead_at(raised + 600.0, 0.0) - 600.0).abs() < 1e-3);
+}
+
+/// 蝕の途中で区間が変わっても、軌道が同じなら蝕は 1 つのまま（境界で分かれない）。
+#[test]
+fn an_eclipse_across_a_segment_boundary_stays_whole() {
+    let low = orbit()
+        .rebased_at(Epoch::parse("2027-08-02T00:00:00Z").unwrap())
+        .unwrap();
+    let span = 86400.0;
+    let whole = parent::search(&OrbitHistory::constant(low.clone()), span)
+        .unwrap()
+        .unwrap();
+    let longest = whole.longest.as_ref().unwrap();
+    let middle = longest.start.plus_seconds(longest.duration.value() / 2.0);
+    let history = history_of(&low, &low.rebased_at(middle).unwrap());
+    let split = parent::search(&history, span).unwrap().unwrap();
+    assert_eq!(split.events.len(), whole.events.len());
+    for (a, b) in split.events.iter().zip(&whole.events) {
+        assert_same_event(a, b);
+    }
+}
+
+/// 地球の周回から月の周回へ移る推移では、移ったあとは月の周回に落ちる地球の影を探す。
+#[test]
+fn a_change_of_central_body_changes_the_shadowing_body() {
+    let moon = lunar("2029-06-24T00:00:00Z", 100e3);
+    let span = 4.0 * 86400.0;
+    let expected = parent::search(&OrbitHistory::constant(moon.clone()), span)
+        .unwrap()
+        .unwrap();
+    assert!(!expected.events.is_empty());
+    let day = 86400.0;
+    let earth = orbit().rebased_at(moon.epoch.plus_seconds(-day)).unwrap();
+    let found = parent::search(&history_of(&earth, &moon), span + day)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.bodies, [CentralBody::Moon, CentralBody::Earth]);
+    assert_eq!(found.events.len(), expected.events.len());
+    for (a, b) in found.events.iter().zip(&expected.events) {
+        assert_same_event(a, b);
+    }
 }

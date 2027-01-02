@@ -12,7 +12,7 @@ use self::window::{Window, WindowTrace};
 use super::case::{lit_load, mode_loads};
 use super::context::mode_generation;
 use super::timing::{
-    DurationTiming, ModeTiming, Selection, TimeWindow, anchor_name, select_starts,
+    DurationTiming, ModeTiming, Selection, TimeWindow, anchor_name, select_starts, start_samples,
 };
 use super::verdict::{Judged, unavailable_duration, verdicts};
 use super::{
@@ -121,10 +121,11 @@ pub(super) fn apply(
         result.evaluation = EnergyBalanceEvaluation::BaseMode;
         return Ok(DurationAssessment::Continuous);
     }
+    let t = &ctx.profile.t;
     let selection = select_starts(
-        &ctx.profile.t,
+        t,
         &ctx.profile.lit,
-        ctx.period_s(),
+        start_samples(t, ctx.period_s(), d.value(), ctx.search.as_ref()),
         d.value(),
         &case.timing,
     );

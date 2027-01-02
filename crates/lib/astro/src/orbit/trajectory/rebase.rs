@@ -35,6 +35,27 @@ impl OrbitSpec {
             ..self.clone()
         })
     }
+
+    /// `start` から先が元の軌道の続きになる、`start` を元期にした軌道。平均要素の数値伝播だけが [`Self::rebased_at`] と違い、
+    /// `start` まで積分した状態の接触要素から数値伝播を続ける（抗力などで変わった分も持ち越す）。
+    /// 平均要素の数値伝播の `start` は元期以後に限る。
+    pub fn continued_at(&self, start: Epoch) -> Result<OrbitSpec, AstroError> {
+        let dt = start.seconds_since(self.epoch);
+        match &self.propagator {
+            Propagator::NumericalMean { forces } if dt != 0.0 => Ok(OrbitSpec {
+                epoch: start,
+                elements: elements_of(&osculating_elements(
+                    &self.state_at(dt)?,
+                    self.central.gm(),
+                )?),
+                propagator: Propagator::Numerical {
+                    forces: (**forces).clone(),
+                },
+                ..self.clone()
+            }),
+            _ => self.rebased_at(start),
+        }
+    }
 }
 
 fn elements_of(el: &KeplerElements) -> OrbitElements {
@@ -118,7 +139,7 @@ fn check_inside(epoch: Epoch, span_s: f64, start: Epoch, dt: f64) -> Result<(), 
 mod tests {
     use super::*;
     use crate::ephem::CentralBody;
-    use crate::force::{ForceConfig, GravityModel};
+    use crate::force::{CraftValues, ForceConfig, GravityModel};
     use crate::state::OrbitState;
 
     fn epoch() -> Epoch {
@@ -163,6 +184,34 @@ mod tests {
                 close(r.state_at(t).unwrap(), o.state_at(dt + t).unwrap(), tol);
             }
         }
+    }
+
+    /// 抗力つきの平均要素の数値伝播の続きは、抗力による変化を持ち越す（積分の許容の範囲で元の軌道と同じ）。
+    /// 平均要素を J2 の永年項で進める付け替えは、同じ時刻で 1 km 以上ずれる（抗力の分と短周期項の分）。
+    #[test]
+    fn a_continued_mean_element_orbit_keeps_the_drag() {
+        let craft = CraftValues {
+            mass_kg: Some(100.0),
+            drag_area_m2: Some(1.0),
+            drag_coefficient: Some(2.2),
+            srp_area_m2: None,
+            reflectivity: Some(1.3),
+        };
+        let forces =
+            ForceConfig::element_orbit_with_craft(CentralBody::Earth, 2, &craft).expect("forces");
+        assert!(forces.forces.drag.is_some());
+        let o = spec(Propagator::J2)
+            .with_numerical_mean(forces.forces)
+            .expect("accepted");
+        let dt = 3.0 * 86_400.0 + 1234.0;
+        let start = epoch().plus_seconds(dt);
+        let next = o.continued_at(start).unwrap();
+        assert_eq!(next.epoch, start);
+        for t in [0.0, 5400.0] {
+            close(next.state_at(t).unwrap(), o.state_at(dt + t).unwrap(), 1.0);
+        }
+        let mean = o.rebased_at(start).unwrap().state_at(5400.0).unwrap();
+        assert!((mean.r_eci - o.state_at(dt + 5400.0).unwrap().r_eci).norm() > 1e3);
     }
 
     /// 周期的な軌道は元期より前にも付け替えられる。

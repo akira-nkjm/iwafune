@@ -14,14 +14,18 @@ fn circular_about(central: CentralBody) -> Trajectory {
     Trajectory::Elements(o)
 }
 
-/// 影を作る天体: 中心天体の親が太陽でないときだけ（月の周回の地球）。地球・惑星の周回は無し。
+/// 影を作る天体: 月の周回なら地球、地球の周回なら月。惑星の周回は無し。
 #[test]
-fn caster_is_the_parent_unless_it_is_the_sun() {
+fn caster_is_the_earth_for_the_moon_and_the_moon_for_the_earth() {
     assert_eq!(
         circular_about(CentralBody::Moon).extra_shadow_caster(),
         Some(CentralBody::Earth)
     );
-    for c in [CentralBody::Earth, CentralBody::Mars, CentralBody::Venus] {
+    assert_eq!(
+        circular_about(CentralBody::Earth).extra_shadow_caster(),
+        Some(CentralBody::Moon)
+    );
+    for c in [CentralBody::Mars, CentralBody::Venus] {
         assert_eq!(circular_about(c).extra_shadow_caster(), None, "{c:?}");
     }
     // 親が無い（太陽）周回にも無い
@@ -97,4 +101,74 @@ fn windows_contain_the_catalogued_lunar_eclipses() {
     assert!(outside_checked > 8000);
     // 半影・本影が月の中心にかかる時間は、窓の中にある
     assert!(w.iter().map(|&(a, b)| b - a).sum::<f64>() < 0.1 * year);
+}
+
+/// 月の影の軸（太陽の中心と月の中心を通る直線）が地球の中心に最も近づく点と、その点での月の影の日照率。
+fn moon_shadow_axis(date: &str) -> (Vec3, f64) {
+    let e = Epoch::parse(date).unwrap();
+    let sun = CentralBody::Earth.relative_position_m(Body::Sun, e);
+    let moon = caster_position_m(CentralBody::Earth, CentralBody::Moon, e);
+    let axis = (moon - sun).normalized().unwrap();
+    let nearest = moon - axis * moon.dot(axis);
+    // 地表の太陽側で軸が地球に入る点
+    let depth = (R_EARTH * R_EARTH - nearest.norm_squared()).sqrt();
+    let ground = nearest - axis * depth;
+    let f = shadow_factors(
+        CentralBody::Earth,
+        Some(CentralBody::Moon),
+        e,
+        ground * (1.0 + 1e-9),
+        sun,
+        ShadowModel::Conical,
+    );
+    (nearest, f.caster)
+}
+
+/// 既知の日食。皆既（2027-08-02、食の最大 10:06:36 UT 頃、食分 1.079）では、影の軸が地表に当たる点は月の本影の中。
+/// 金環（2027-02-06、食の最大 15:59:30 UT 頃、食分 0.9281）では、太陽の円盤のうち 食分² が隠れるので、日照率は
+/// 1 − 0.9281² = 0.1386（手計算。中心食の食分は月と太陽の見かけの直径の比）。
+#[test]
+fn moon_shadow_matches_the_catalogued_solar_eclipses() {
+    let (nearest, light) = moon_shadow_axis("2027-08-02T10:06:36Z");
+    assert!(nearest.norm() < R_EARTH);
+    assert_eq!(light, 0.0);
+    let (nearest, light) = moon_shadow_axis("2027-02-06T15:59:30Z");
+    assert!(nearest.norm() < R_EARTH);
+    assert!((light - (1.0 - 0.9281_f64.powi(2))).abs() < 2e-3, "{light}");
+}
+
+/// 地球の周回（静止軌道の距離まで）で、窓の外は軌道のどこでも月の影が届かない。窓には 2027 年の日食が入る。
+#[test]
+fn windows_of_an_earth_orbit_leave_out_only_full_sunlight() {
+    let start = Epoch::parse("2027-01-01T00:00:00Z").unwrap();
+    let year = 365.0 * 86400.0;
+    let (earth, moon) = (CentralBody::Earth, CentralBody::Moon);
+    for reach in [R_EARTH + 550e3, 42_164e3] {
+        let w = extra_shadow_windows(earth, moon, start, year, reach).unwrap();
+        for date in ["2027-02-06T16:00:00Z", "2027-08-02T10:07:00Z"] {
+            let t = Epoch::parse(date).unwrap().seconds_since(start);
+            assert!(w.iter().any(|&(a, b)| a <= t && t <= b), "{date}");
+        }
+        assert!(w.iter().map(|&(a, b)| b - a).sum::<f64>() < 0.1 * year);
+        for k in 0..(year as usize / 1800) {
+            let t = k as f64 * 1800.0;
+            if w.iter().any(|&(a, b)| a <= t && t <= b) {
+                continue;
+            }
+            let e = start.plus_seconds(t);
+            let sun = earth.relative_position_m(Body::Sun, e);
+            // 影に最も入りやすい点: 月の影の軸の最近点の向き（距離 `reach`）と、軸に垂直な面の中の同じ向き
+            let m = caster_position_m(earth, moon, e);
+            let axis = (m - sun).normalized().unwrap();
+            let toward = (m - axis * m.dot(axis)).normalized().unwrap();
+            for side in [-0.5, 0.0, 0.5] {
+                let p = (toward + axis * side).normalized().unwrap() * reach;
+                let f = shadow_factors(earth, Some(moon), e, p, sun, ShadowModel::Conical);
+                assert_eq!(f.caster, 1.0, "t = {t}");
+            }
+        }
+    }
+    // 月の距離まで届く軌道は、いつでも候補
+    let all = extra_shadow_windows(earth, moon, start, 86400.0, 4.1e8).unwrap();
+    assert_eq!(all, vec![(0.0, 86400.0)]);
 }
